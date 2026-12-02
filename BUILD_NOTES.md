@@ -3,7 +3,7 @@
 Hand-off for a new Claude session: the working rules, what's decided but not built, the open questions and the pending list.
 Finished, settled work is in **BUILD_HISTORY.md** (moved there unchanged, in date order — the "history:" names below are its
 section titles — written for the desktop app: its rules stay, its desktop details don't); a screen with a spec is in
-`design\` (e.g. `design\k1_prep.md`). Last updated 2026-11-24.
+`design\` (e.g. `design\k1_prep.md`). Last updated 2026-12-02.
 
 ## One version only — the browser app (Lady, 2026-11-17)
 - The desktop app (local Python / Flask server) is **retired**. All work happens on the browser app only: this folder,
@@ -53,9 +53,15 @@ section titles — written for the desktop app: its rules stay, its desktop deta
   PDF_Mask: `C:\dev\PDF_Mask` (web app on port 5069, `run_web.bat`).
 - Edit a copy in the cloud workspace, then write it back to her computer and confirm the copy on her computer is
   identical (byte compare). If the computer is offline, send a zip.
-- Test before reporting: `tests\run_tests.bat` (the engine on this computer's Python, PyMuPDF as the PDF engine) and the
-  page itself in Chrome (the Sample folder -> "Check against the answer key" runs the same check with MuPDF.js); no page errors.
-  `tools\web_check\compare_pdf.bat "<folder>"` when the PDF stand-in changes.
+- **Testing - match the test to the change** (Lady, 2026-12-01: running everything after every small change took too long):
+  | Change | What to run |
+  |---|---|
+  | Look or wording only (CSS, labels, colors, text) | Nothing - refresh the page and look |
+  | Small logic change in one area (e.g. the K-1 tab) | Only that area's test file, e.g. `pytest tests\test_k1tab.py` |
+  | Reader / summary / Verify / export change, before reporting it done | The full `tests\run_tests.bat` |
+  | End of a session, or before pushing to GitHub | Full suite **plus** the page in Chrome (Sample folder -> "Check against the answer key", the same check with MuPDF.js; no page errors) - once |
+  `run_tests.bat` = the engine on this computer's Python, PyMuPDF as the PDF engine. `tools\web_check\compare_pdf.bat "<folder>"`
+  when the PDF stand-in changes. Nothing is pushed without the full check.
 - A browser refresh (Ctrl+F5) picks up every change (Python, templates, CSS, JS): the program is fetched again at each start.
 
 ## Test files (masked) — attach them to a new session
@@ -75,9 +81,11 @@ section titles — written for the desktop app: its rules stay, its desktop deta
   program read (and a K-1 line) is corrected only on its own screen** (form tab / K-1 UT), not on the Summary (status).
 - Saved work is keyed by the file's fingerprint, never its name — history: "Saved work keyed by the file's fingerprint" (2026-11-03).
 - K-1 amounts reach the income summary only through "Add to Income Summary" — history: "K-1s: one route" (2026-11-04).
+  **Since 2026-11-24 the one route is the K-1 tab:** a K-1's lines go to the Summary from its column on the K-1 1065 tab,
+  automatically (brief K-1s as documents, step 2).
 - Look: `design\DESIGN_RULES.md` (changed = light pink / blue, verified = light mint, red only for warnings) — history:
   "Design — …" and "Verified = light mint" (2026-11-01).
-- Run `tests\run_tests.bat` before reporting a reader / summary / Verify change as done — history: "Automated tests" (2026-11-03).
+- Run `tests\run_tests.bat` before reporting a reader / summary / Verify / export change as done; smaller changes follow the testing table above (2026-12-01) — history: "Automated tests" (2026-11-03).
 - A test never writes a work in progress (Run check saves nothing; the tests use a temporary folder) — history: "Verified = light mint" (2026-11-01).
 - From a cloud session: each changed file to a new output path per commit — history: "K-1 section" (2026-10-21).
 - The UltraTax entry rules (Bot / By hand) live in the 1040, only in `core\k1v\ut_entry.py`; UT_Data_Entry types `bot`
@@ -432,6 +440,495 @@ section titles — written for the desktop app: its rules stay, its desktop deta
     has only K-1 lines, all locked, so its scenario no longer types a correction or a tick (Sample still covers both).
     Full suite: 99 passed + both archive cases = the archive (re-run after the fields were left out), the known
     `test_cases_found`. The in-browser archive check was not re-run for this change (same Python and template).
+- **2026-11-24 — brief `design\brief_2026-11-24_k1_documents.md`, step 1 built: K-1 tabs in the Document inventory**
+  (Lady: "step by step"; her answers first - pending list 2026-11-24 item 3):
+  - **K-1 1065 / K-1 1120-S tabs** on the form-tab grid, shown only when a K-1 of that form was read, in the alphabetical
+    order (after the 1099s); 8 K-1s per tab (`K-1 1065_2` …) + Total. **One column per K-1** - a PDF with several K-1s gives
+    one column each (#13a, #13b …), each linking to its own page. Header: the partnership name (else the file name, with
+    "Partnership name not read"), the EIN on hover; SSN / Name (box E's last 4); the Document line. `core\k1tab.py`.
+  - **Rows:** Part II (G, H1, J beginning / ending %, K ending liabilities, L beginning / ending, M, N) - shown when a K-1
+    on the tab has them, correctable; **Part III box lines** in box order with their code and description (`k1_codes.py`;
+    1120-S: `codes_1120s.py`), a line showing when any K-1 on the tab has it; a K-1 without that line has an empty cell.
+    **"See statement"** lines: orange "See statement", red "Missing amount — see statement" until a line is added under it
+    with its **+** (code dropdown pre-set to the printed code, amount); **+ Add line** (box + code typed, e.g. 13W) for a
+    line the face doesn't show - an added line shows "(added)" and goes with its ↺. Under each 11 S line its **term**
+    (Short-term / Long-term, Lady's answer 2). **Decisions:** "Same partnership, other amounts — count this K-1?" (only on
+    the K-1s the copy check marks) and "11 ZZ goes to Schedule E" (only on K-1s with 11 ZZ). Lines printed as zero are left
+    out, as on K-1 UT.
+  - **Verified:** one tick on top of each K-1 column ("Verified (against the K-1)", a mark `k1ver|<column>`), no ticks on
+    the left; the status line counts K-1s verified.
+  - **Corrections** are kept apart like every form tab, in the client's one work in progress (Lady's answer 1):
+    `r["formview"]["k1065" | "k1120s"][<document id>#<page in the PDF>]`. `k1tab.corrected(k, edits)` = the K-1 with them
+    worked in, as if read (the amount read kept in "read"; an added line like a statement amount, the "see statement" line
+    it answers goes; 11 S term / 11 ZZ flags as K-1 Verification set them). Tested: the same correction gives the same K-1
+    summary (`k1_summary.build_summary`) as the old route (K-1 UT's box correction, its added line, K-1 Verification's
+    11 S / 11 ZZ) - one calculation.
+  - **Buttons on the K-1 tab:** K-1 UT (1120-S: "not built yet", greyed) and K-1 Verification (`?form=`) - from the Summary
+    every `/k1v/` link now opens in the K-1 browser tab (`web\index.html` go). 1120-S tab: "not added to the Income Summary
+    yet (no routing rules)".
+  - **State K-1s:** a K-1 document with no federal K-1 read is listed under the K-1 1065 tab ("No federal K-1 read …"), no
+    column. (K-1_Sample has none as a file of its own.)
+  - **Not yet (later steps):** the tab feeds nothing yet - the Income Summary still comes from "Add to Income Summary"
+    (step 2), and K-1 UT / K-1 Verification still keep their own corrections (steps 3-4); their old saved work is carried
+    into the tab in step 5. Until then a correction typed in the tab shows only in the tab.
+  - Tests: `tests\test_k1tab.py` (6: rows, nothing corrected = as read, same summary as the old route for a box correction /
+    a statement line / 11 S + 11 ZZ, Part II, Sample's columns and tab, K-1_Sample 32 columns on 4 tabs, #13a …).
+    Full suite: 107 passed (test_sample_tabs now expects the K-1 tab), the known `test_cases_found`; the archive check is
+    unchanged (it compares no tabs). Tried in the browser (Sample): the K-1 1065 (3) tab, its rows, + on the 20 AJ "see statement" → the line added under
+    the right K-1 and the warning gone, a Verified tick ("1 of 3 K-1s verified").
+- **2026-11-25 — brief K-1s as documents, step 2 built: the Income Summary from the K-1 tab** (Lady: "Go, step 2"):
+  - **Automatic:** the Summary's K-1 lines are worked out on every drawing from the K-1 1065 tab's corrected K-1s
+    (`core\k1tab.py` `package`): every 1065 K-1 with its tab corrections, the copies that don't count left out (the tab's
+    Count / Don't count, as the page's Add did), then the same two steps Add used - `build_summary` and
+    `handoff.build_package` - so the rows and keys ("k1|<EIN>|<line>") are the same. A tab correction is per document, like
+    every form tab. `runcheck.summaries` passes it to the income summary; the old package (`r["k1"]`) is no longer read.
+  - **Gone:** K-1 Verification's "Add to Income Summary" button, "changed since added — add again" (K-1 box and the box of
+    problems), the K-1 box's **Remove** (its address stays, does nothing visible). The K-1 box says "n K-1s on the Income
+    Summary, from the K-1 1065 tab". The K-1 tab shows the "Refresh the income summary" banner after a change that feeds it
+    (box lines, added lines, 11 S term, the decisions - not Part II).
+  - **Locked:** a K-1 line on the Summary says "change the amount on the K-1 1065 tab (Document inventory)"; the warning has
+    an **Open it** link that opens the Document inventory on that K-1's column (it flashes) - every locked row has it (a
+    document's first column for the other form tabs; `forms.js` `fvOpenCol`).
+  - **Manual lines stay manual:** "minus losses carried over …", the add-backs, + lines (they were never in the package).
+  - **Same results:** with no corrections, the Summary's K-1 lines = what Add made, on Sample (3 lines) and K-1_Sample (52)
+    - neither has a copy that doesn't count.
+  - **Archive check (intended differences, 2026-11-24 in `design\conversion_plan.md`):** the scenario no longer clicks the
+    K-1 box's Remove (gone), and in the K-1 pages part compares the package Add built but not the income summary after it
+    (the Summary no longer takes that package, so K-1 UT's 777 correction doesn't reach it). The reference was made again;
+    its other parts are unchanged (checked); `k1col` (a K-1 line's column) is left out as a new field. Both sample clients =
+    the archive.
+  - Tests: `tests\test_k1route.py` rewritten for the new route (lines on the Summary from the start, a tab correction
+    reaching it, back after reopening, no Remove / Add); `test_k1prep` keeps the export part (K-1 UT still keeps its own
+    corrections until step 3); `test_k1s_page` and `test_lock` follow the new texts. Full suite: 104 passed, the known
+    `test_cases_found`, and two 1040_Complete answer-key tests - two files were taken out of that folder (the Coinbase 1099-DA
+    and the Koinly Form 8949 statement), their rows are still in the key (`tests\make_key.py 1040_Complete` drops them; left
+    for Lady, who is checking that key).
+  - Tried in the browser (Sample): the K-1 box "3 K-1s on the Income Summary, from the K-1 1065 tab"; a key typed in a K-1
+    line on the Summary → the warning with **Open it** → the K-1 1065 tab, that K-1's column flashing; box 1 corrected on the
+    tab → "K-1 amounts changed — … Refresh the income summary" → the Summary's K-1 line shows -20,000.
+- **2026-11-25 — look and feel, pending list 2026-11-24 item 4 a–h built** (Lady: "Go, list first"):
+  - **a. Column tint:** a ticked column gets the light green on every cell, header to the last row (not the Total column),
+    unticking takes it off; boxes stay white; display only. K-1 tabs (the Verified tick, `forms.js` refresh), the Schedule E
+    box (each property's Reviewed ✓) and the Schedule C box (its "This year" column) - one shared helper
+    `static\ui.js` `tintColumns`.
+  - **b. Schedule E:** the property's name / address is a box two lines tall and the text wraps (`sche.js`, `textarea.ename`).
+  - **c./d. K-1 tab "See statement":** only "See statement" (the red "Missing amount" is gone). Under it a code + amount pair
+    is always there (code pre-set to the printed one until a line is added); leaving the amount box (Tab / Enter / click
+    away) with a code makes the line at once and a new empty pair shows; an amount with no code makes no line - the pair is
+    outlined red with "Pick a code". No Add button. A second line with the same code is kept as its own line (`a:20Z~2`,
+    `core\k1tab.py`).
+  - **e. ×:** an added K-1 line has × (remove) where the other lines have ↺; the Income and Deduction Summary's + lines have
+    a × after the description box (the line goes, the totals and the saved lines follow).
+  - **f. K-1 tab buttons:** K-1 UT and the renamed **K-1 Detail** (was K-1 Verification - its page title / heading, the
+    reviewer copy, the K-1s page, the tooltips) under the table, at the small size.
+  - **g. Buttons inside the boxes:** one size on every page - the small one ("Choose a folder…": .82rem, 7 × 14 px); widths
+    still equal per page (`ui.js`), measured at that size.
+  - **h. "Add a line":** the last row of the K-1 tab's box lines - in each K-1's column a box / code dropdown (every code of
+    the list; a box without codes on its own) + amount, made the same way as d; the × takes it off. Replaces the "13W"
+    prompt.
+  - Tests: `test_k1tab` + the same-code case; `test_k1s_page` follows the new name. Full suite: 105 passed, the known
+    `test_cases_found` and the two 1040_Complete key rows of the files taken out of that folder. Tried in the browser
+    (Sample): every item above (the K-1 tab, Schedule E / C ticks, a Summary + line removed with ×, one button size).
+- **2026-11-25 — Reconciliation Summary (Excel) built** (Lady: pending list 2026-11-24 item 2; her answers 2026-11-25; K-1 UT,
+  step 3 of the K-1 brief, skipped for now):
+  - **One workbook, seven tabs in Lady's order** (`core\recon.py` `recon_xlsx`):
+    - **Notes** - the structure only, nothing from the app (Lady): the heading block labels (Entity Type, Tax Year, Accounting
+      Method, Preparer, Reviewer, Date), then Questions (✓ / question / answer, notes, document links), Documents needed,
+      Prep comments & notes (reminders for prep & self-review, notes for reviewer, notes for next year), Reviewer comments,
+      each with empty ☐ lines;
+    - **Document Summary** - the Document inventory (the same cells as the old Excel's Documents sheet, notes included);
+    - **Income Summary** - the Income and Deduction Summary with its comments (the same sheet: its drawing moved, unchanged,
+      into `core\excel.py` `income_sheet`, shared with the old Excel);
+    - **Client Info** - the Karbon Summary (question, answer, ✓) and the Client Summary items (✓) - only those (Lady);
+    - **Schedule C** - each business: this year's lines (no last year), its Reviewed ✓, a comment line when it has one;
+      "total only" = the net profit line;
+    - **Schedule E** - each property one column: type, days, lines 3-22 this year, its Reviewed ✓, notes / source; a property
+      with nothing typed this year still has its column (blank);
+    - **K-1 Summary** - one column per K-1 like the K-1 tab (Part II, the box lines with code and description, a Total
+      column), the tab's corrections worked in (`k1tab.corrected`), no comments; 1065 first, then 1120-S.
+  - **Saved like the review Excel:** "Reconciliation Summary <year> - <client>.xlsx" into the work-in-progress folder when
+    Chrome lets the app write there, otherwise downloaded (`web\py\pages\summary.py` `recon_save` / `recon_file`).
+  - **Summary's bottom bar:** **Print Page** gone; **Income and Deduction Summary (Excel)** replaced by **Reconciliation
+    Summary** (what is typed is saved first). The old Excel's address stays (the archive check downloads it), no button.
+  - **Fixed on the way:** the page frame's `goTo()` (`web\index.html` SHIM) resolved an address against `location.href`,
+    which is "about:srcdoc" inside the frame, so a relative address failed - the new download, Verify return's "Save review"
+    when it downloads, and the inventory's "Send to AI tab" (`goTo('/ai/…')`). It now resolves against the page's base
+    address.
+  - Tests: `tests\test_recon.py` (6: tabs and name, Notes = structure only, Income / Document sheets = the old Excel's cells,
+    K-1 Summary one column per K-1 with a tab correction in it, Schedule E this year only, folder or download). Tried in the
+    browser (Sample): the bottom bar, the button → "Downloaded: Reconciliation Summary 2025 - Sample.xlsx". Full suite: 111
+    passed, the known `test_cases_found` and the two 1040_Complete key rows of the files taken out of that folder.
+- **2026-11-25 — opening a work in progress: two fixes** (Lady):
+  - **1. Merge, don't replace** (`core\runcheck.py` `open_work`): work opened with documents picked too now uses the saved
+    documents **plus** the picked ones (before: only the picked ones when any were picked). No duplicates, matched by
+    fingerprint: a saved document picked again - renamed or moved - counts once (a saved file not found gets its id from the
+    work's own fingerprint table, by name). A saved document that can't be found stays on the list - the Summary's "not found"
+    line, like moved files - and its saved work stays.
+  - **2. The client check by content, not file name** (`same_client`): the prior-year return picked now vs the one saved with
+    the work. Same fingerprint = OK, even renamed. Otherwise the taxpayer on page 1 of both (`return_person`: last name +
+    first word of the first name, and the last 4 of the SSN when both show it): same person = OK (a re-printed copy);
+    another person = refused, both names in the message, "Clear one of them and run again." kept. The work now remembers its
+    return (`pyret_id` = fingerprint + taxpayer name / last 4, `core\wip.py` snapshot). Work saved before has no such record:
+    its return is read if it can be found by name under the work's folder; if not, the file names decide, as before.
+  - The archive check leaves `pyret_id` out (new, not different).
+  - Tests: `tests\test_wip_open.py` (4: a WIP + one new document keeps every saved document and its edits, a missing one
+    listed not found; a saved document picked again under another name counts once; a renamed copy of the prior-year return
+    opens the WIP, an older WIP with its return gone falls back to the names; another client's return refused with both
+    names).
+  - Full suite: 115 passed (the archive check included), the known `test_cases_found` and the two 1040_Complete key rows of
+    the files taken out of that folder. Not tried in the browser (no page change: the same Run check code).
+- **2026-11-25 — Verify return: the K1-2 screen read box by box** (Lady: the K-1 interest is on "Schedule K-1, 1065/1120S -
+  Current Income", boxes 1-11ZZ for 1065 / 1-10ZZ for 1120-S, but Document verification said "not entered"):
+  - **Why:** the K1-2 screens were read like any screen - only amounts written with a comma or a point, all as one "K-1"
+    category - so a K-1's interest of 1 was never read, and nothing on K1-2 could match a K-1's interest / dividend / gain line.
+  - **Now** (`core\utscreens.py` `k1_current_income`): the K1-2 screens (one per K-1 unit) are read box by box by the K-1
+    entry check's own reader (`core\k1v\screen_parser.py` - one reader for the K-1 screens), each box into the category the
+    1040's K-1 lines use (`K12_CAT`, as `k1_summary.k1_section_rows`): 5 interest, 6a dividends, 8 short-term, 9a + 10
+    long-term, 2 + 3 + 7 rental, 1 + guaranteed payments + box 11 ordinary, 11C §1256, 11 S short / long by its label. 6b,
+    9b, 9c are left out (inside 6a / 9a on the 1040). An entry is labelled "Unit n · <partnership> · <box> <label>".
+  - **Result:** Sample and 1040_Complete - the K-1 interest lines (1 and 2) now tie with their K1-2 entries; the K1-2 box 1
+    entry is matched to its K-1 line (nothing left under "UltraTax entries with no document").
+  - **Intended difference from the archive** (it read K1-2 the old way): the archive check gives the lines matched to a K1-2
+    entry today's result (UT check sheet, the review Excel's UT sheet) and compares everything else (`tests\harness.py`
+    `k12_lines` / `apply_k12_ut_check` / `apply_k12_review`). Written in `design\conversion_plan.md`.
+  - **The answer keys still say "not entered"** on the K-1 interest rows (they were drafted from the old reading): Sample (2
+    rows: K-1 page 1001 / 2001 Interest) and 1040_Complete (2 rows: the two Lifelike Capital Fund K-1s' Interest) - those
+    4 rows now fail `test_samples` (key "not entered", now "ok"). **Set to "ok" on 2026-12-01 (Lady: "yes")** - the "Expected"
+    cell of those 4 rows only ("Checked" left blank for Lady); both keys' UT check sheets pass. The known failures are now 3:
+    `test_cases_found` (K-1_Sample has no key) and the 1040_Complete Documents / Summary rows of the two files taken out of
+    that folder. Full suite otherwise: 114 passed (the archive check included), the known `test_cases_found`
+    and the two 1040_Complete key rows of the files taken out of that folder.
+  - Test: `tests\test_verify_page.py` `test_k1_current_income_screen_read_box_by_box`. The Verify return K-1 section (step 4
+    part 2) - the full K-1 entry check per K-1 - is still to come.
+- **2026-11-30 — "Save my work in" folder + K-1 "See statement" + (pending list 2026-11-26, Lady: "apply the changes"):**
+  - **First page, "Save my work in"** (under Documents): **Pick a folder…** (Chrome's folder window, read + write) and ✕.
+    **Add a folder…** fills it with that folder (the note says so; Pick a folder… changes it). The work in progress is saved
+    in it after every change, and the K-1 work file next to it (`core\runcheck.py` `run(save_in=…)` / `put_back_work`): the
+    folder shown is where the work goes. Work continued from a file inside that folder (or a sub-folder) keeps its own file;
+    continued from elsewhere: a new file in the folder. No folder: the old rule (next to the Karbon letter / prior-year return,
+    where the app may write).
+  - **Remembered:** the last folder picked with Pick a folder… is kept in this site's storage (IndexedDB, like the master
+    checklist) and shown at the next start ("The folder picked last time"); Chrome's "allow" question comes at Run check (the
+    click). A folder that only came from Add a folder… is not remembered (so a client folder doesn't become the next client's
+    save folder). ✕ forgets it.
+  - **.bak kept:** the work-in-progress files already in a picked folder are copied into the tab at Run check, so the first
+    save of the session keeps the old one as `.bak`, as always.
+  - **"Saved hh:mm — <file> in <folder>"** on the bar at the top of the pages (every page), after each save; a failed save
+    shows "Not saved: <why>" in red; no place to save: "Work in progress isn't being saved — Save as… on the Summary".
+  - **Save as…** on the Summary (replaces Choose a folder…; Verify return's message points to it): Chrome's save window, name
+    offered = the usual WIP name; then the work is saved into that file after every change (`pages\summary.py` `wip_saveas`).
+    Chrome gives that one file only, so the K-1 work file and the Excel files can't be written next to it (the Excel files are
+    downloaded; the K-1 work isn't kept until it moves into the one WIP - K-1 brief step 5). The old `/wip/<run>/folder`
+    address stays (no button).
+  - **No "safety copy in the browser"** (Lady's point 3) in this build: with no folder, the work is kept only after Save as….
+    Described later the same day - pending list 2026-11-30.
+  - **Fixed on the way:** a folder picked to save in had nothing in the tab yet, so the first write failed ("No such file or
+    directory") - `pages.save_work` now makes the folder first (Choose a folder… had the same gap).
+  - **K-1 tab, "See statement" lines:** no code dropdown - the code is printed on the line, so it shows as text ("20 AJ") with
+    an amount box under it; leaving the box makes the line. After that, a **+** beside "See statement" opens another amount box
+    (same code, kept as its own line, `20AJ~2`). A "See statement" line with no code: no box - use **Add a line** at the end
+    (its dropdown is unchanged). `static\forms.js` `k1Pair` / `k1Commit`.
+  - Tests: `tests\test_save_folder.py` (5: saved in the folder picked, no folder = the old rule, continued inside / outside,
+    Save as…, the Summary's Save as… line). Full suite: 119 passed (the archive check included); the 5 known failures
+    (`test_cases_found`, the 1040_Complete key rows of the files taken out of that folder, the 4 K-1 interest rows waiting for
+    Lady's OK - 2026-11-25). Tried in the browser (the browser's own private storage as
+    the folders - Chrome's real folder / save windows and its permission prompt are for Lady to try): Pick a folder… → Add a
+    folder… fills it → Pick a folder… again → Run check → the WIP in the picked folder, the old one kept as .bak, "Saved 22:33
+    … in Work Folder"; a comment typed → the time moves; after a reload the folder is shown again ("picked last time"); no folder
+    → the red line + Save as… → saved into the chosen file, "Saved 22:34 — my work.json"; K-1 tab: 20 AJ amount 1,500 → the +
+    → 250 → two added lines, both in the saved WIP. No page errors.
+- **2026-12-01 — safety copy, Download WIP, the WIP name** (pending list 2026-11-30, Lady: "Go"):
+  - **WIP name** "1040 Ultimate WIP <year> - <client>" (`core\runcheck.py` `wip_client` / `wip_year`, `core\wip.py` `label`):
+    - client = the client folder added with **Add a folder…** (never the Save my work in folder) → the taxpayer on the
+      prior-year return (page 1) → the client's name on the Karbon letter (the name over their answers) → a W-2's employee
+      (box e; the 1099 readers keep no recipient name) → "Client <yyyy-mm-dd hhmm>" (the time of Run check). Names printed in
+      capitals become "Jane Doe". The tab's own place names ("_files", "pyret" …) never count.
+    - year = the prior-year return + 1 → the tax year on most documents → last calendar year (this season's returns). Only the
+      name: `r["cy_year"]`, which the summaries use, is unchanged.
+    - **Never the same name for two clients** (`wip.new_path` / `same_work`): a file of that name already in the folder that is
+      another client's (another prior-year return - fingerprint or taxpayer - or, without one, no document in common) → the new
+      file gets the date and time added ("… - Smith 2026-12-01 1602.json"). The same client's file is saved over (.bak first).
+    - Before: the taxpayer's name was never used (the reader `read_people` leaves names blank), so the name was the folder of
+      the first file picked - with single files, an in-memory place name.
+    - The page passes the client folder (the first document's folder from Add a folder…); the tests pass the case folder
+      (`tests\harness.py`), so the samples keep their names ("Sample") and the archive check is unchanged.
+  - **Safety copy** (`web\index.html` safetyCopy / offerSafety, `pages.safety_copy`): after every save Python hands the work to
+    the page with its name, the prior-year return's fingerprint and the documents' ids. No place to save, or the save failed →
+    kept in this browser's storage (IndexedDB, key `safety:<id>`, one copy per run, the 30 newest kept) and the top bar says
+    "Saved in this browser only hh:mm — Save as… to keep it with the client" (a failed save: "Not saved (<why>) — saved in this
+    browser only"); the Summary's line says "Saved in this browser only — Save as… to keep it with the client". Saved in a real
+    place (folder or Save as… file) → the copy and any older copy of the same client are deleted.
+    **Start page:** "A safety copy of this client's work is kept in this browser: <name> (saved <date, time>). Continue from it /
+    Discard it" - when the prior-year return picked has the copy's fingerprint, or (no prior-year return) a document picked
+    shares a fingerprint with the copy's (SHA-1 worked out in the page, as Python's). Continue = the copy opened like a work in
+    progress (Run check starts; the run keeps the same copy). A re-printed copy of the return (other fingerprint) isn't matched
+    here - the work's own check by taxpayer still applies once it is opened.
+  - **Download WIP** - a small link beside Save work in progress on the Summary: the work as it is now, named like the work's file
+    (`/wip/<run>/download`).
+  - Tests: `tests\test_wip_name.py` (5: folder first / no in-memory names, Karbon then W-2 then the time, the year, the label,
+    another client's file of the same name → date and time). Full suite: 124 passed (the archive check included - the samples
+    keep their names), the 5 known failures (2026-11-30). Tried in the browser (the samples, the browser's own storage as
+    folders): no folder → "Saved in this browser only", the copy kept and updated after a comment; the app reloaded → the same
+    prior-year return picked → the offer → Continue → the comment back, still one copy; Save as… → "Saved 16:01 — chosen.json",
+    the copy gone; documents only → the name "Client 2026-12-01 1602", Download WIP → that file name; a save that fails
+    ("disk full") → "Not saved (disk full) — saved in this browser only"; documents only → offered, with another prior-year
+    return → not offered. No page errors.
+- **2026-12-01 — brief K-1s as documents, step 3 built: K-1 UT read-only for numbers** (Lady: "K-1 steps 3–5"; step by
+  step, stopping after each):
+  - **K-1 UT's numbers come from the K-1 1065 tab** (`core\k1v\prep.py` `build(…, tab=)` / `_rows_tab`, `core\k1tab.py`
+    `for_k1ut`): each K-1 with the tab's corrections worked in (`k1tab.corrected` - one calculation, as the Summary's). Per
+    document = as read; corrected amount = the tab's (light pink when changed, note "corrected (read …)"); the lines added in
+    the tab under a "see statement" line follow it ("from statement"), lines added from a statement with no such line next,
+    the "Add a line" lines last ("added line") - the old page's order, so the export doesn't change. Count / Don't count and
+    unticked checkboxes come from the tab too.
+  - **Read-only:** no amount boxes, no +, no "+ Add line", no Count / Don't count boxes (it says "Counted / Not counted —
+    chosen in the K-1 tab"). A click on an amount: "Change this in the K-1 tab — Open it"; each K-1 card's header: "Change in
+    the K-1 tab" (+ "Verified ✓" when ticked in the tab). The link brings the Summary forward on the K-1 1065 tab at that
+    K-1's column, which flashes (`web\index.html` `openCol`, `web\k1tab.html` - from the K-1 browser tab it brings the 1040
+    tab forward). A "see statement" line with nothing under it: "Missing amount — add the statement line in the K-1 tab".
+  - **Still changed on K-1 UT:** the partner (last 4) and the ✓ checked for UltraTax. The save ignores `pcorr` / `pline` /
+    `dup` sent to it (`prep.save`, `EDITABLE`). The old editing code (`_rows`, `_pline`) is gone.
+  - **Banner:** "… still to verify: n K-1s not Verified in the K-1 tab, n lines not checked for UltraTax …".
+  - **The K-1 entry check** (its page and Excel, no link) takes the same numbers from the tab (`prep.for_check(run, tab)`),
+    worked out again when opened.
+  - **Not yet (step 5):** older work's K-1 UT corrections / added lines / Count choices and the Interpreter's statement amounts
+    are not carried into the K-1 tab yet - until step 5 they no longer show on K-1 UT. K-1 Verification (the Interpreter) still
+    has its own inputs until step 4.
+  - **Archive check (intended difference, `design\conversion_plan.md` 2026-12-01):** the scenario makes its corrected amount
+    and statement amount in the K-1 tab in this app; the UT data entry CSV, the by-hand list, the entry check and its Excel =
+    python-final on both sample clients; K-1 UT's page data, the state's `pcorr` and the old Add package are left out.
+  - Tests: `tests\test_k1prep.py` follows the new route (corrections made in the K-1 tab with the page's own save; K-1 UT
+    refuses them; the export takes them); `test_ut_export_format` uses `_rows_tab`. Full suite: 124 passed (the archive check
+    included), the 5 known failures (2026-11-30). Tried in the browser (Sample's 3 K-1s):
+    13 AE corrected to 2,500 in the K-1 tab → K-1 UT shows 2,408 / 2,500 (pink), no input boxes, the banner's "still to
+    verify", a click on 2,500 → "Change this in the K-1 tab — Open it" → the Summary on the K-1 1065 tab at that K-1's column.
+    No page errors. The K-1 browser tab's link (pop-ups on) is for Lady to try in Chrome.
+- **2026-12-01 — brief K-1s as documents, step 4 built: K-1 Detail (K-1 Verification) information only** (Lady: "Go, step 4"):
+  - **Its K-1s are the K-1 tab's** (`web\py\pages\k1.py` `_from_tab`): each with the tab's corrections worked in
+    (`k1tab.corrected`: amounts, added statement lines, 11 S term, 11 ZZ), Count / Don't count from the tab, 1065 and 1120-S
+    each from its own tab. Its totals page and Excel summary are worked out from them (`build_summary`; no box corrections).
+  - **Line at the top:** "Information only — the Income Summary is the official total. The amounts here are the K-1 tab's …".
+  - **Removed from the page** (`templates\k1v\report.html`, `INFO`): the Statement amounts boxes, "remove" on added lines (they
+    say "Added in the K-1 tab"), the 11 S Short-term / Long-term and 11 ZZ Schedule E / 1 ticks (now text: "Capital gain:
+    Short-term — chosen in the K-1 tab", "Reported on: Schedule E — chosen in the K-1 tab"), Count / Don't count (text), the
+    "K-1 UT: corrected to …" tag, the totals page's Correction boxes (read-only; its Excel gets no corrections). Old statement
+    amounts / ticks saved on this page are not used for a client's K-1s (step 5 carries them into the tab).
+  - **Kept:** the K-1 view (and the "as tabs" view), Verified ticks and comments per line, partnership comments, UT #, Calculate
+    totals (totals page, 8582), Excel summary, print, reviewer copy, Save / Load my entries. A K-1 run with no client (none in the
+    app since the stand-alone reader went) keeps the old page.
+  - Found in the browser, not by the tests: the page's script used `INFO` before it was declared, so nothing was drawn - fixed
+    (the tests don't run the page's script).
+  - Archive check: unchanged - both sample clients = python-final (the scenario's statement amount and correction are made in
+    the K-1 tab since step 3, so the totals and the Excel summary come out the same).
+  - Tests: `tests\test_k1s_page.py` `test_k1_verification_is_information_only` (a tab correction and an added 13 W line on the
+    page's K-1s, the "Information only" line, no box corrections). Tried in the browser (Sample's 3 K-1s): 13 AE 2,500 in the
+    K-1 tab → K-1 Detail shows $ 2,500, no statement / 11 S / 11 ZZ / Count boxes, the 3 K-1 cards drawn. Full suite: 125
+    passed (the archive check included), the 5 known failures (2026-11-30).
+- **2026-12-01 — brief K-1s as documents, step 5 built: no K-1s page; older K-1 work carried over** (Lady: "Go, step 5").
+  The brief is done (steps 1-5).
+  - **The K-1s page is gone** (`templates\k1v\home.html`, its addresses `/k1v/` and `/k1v/files/<run>` = Add K-1 PDFs…): K-1 PDFs
+    are documents, added with the inventory's **Add more documents…**. K-1 UT / K-1 Detail open from the K-1 1065 tab's buttons
+    and from the Summary's K-1 section, in the K-1 browser tab as before (`web\k1tab.html` remembers the page it was opened on).
+    Their "←" (and the entry check's) is now **"← 1040 Ultimate (this client)"** (`k1.py` `_back`).
+  - **The Summary's K-1 box is now its K-1 section** (no "Open K-1 Tab"): "n K-1s on the Income Summary, from the K-1 1065 tab",
+    one line per K-1 (its name opens its column on the K-1 tab; form; ✓ when Verified there), **K-1 UT** and **K-1 Detail**
+    buttons, and the two notes below. `core\runcheck.py` `k1_status` (`cols`, `carried`, `diff`).
+  - **One file:** the K-1 section's work (K-1 UT's ticks and partner, K-1 Detail's ticks, comments, UT #, the K-1 PDFs of its
+    run) is saved **inside the work in progress** (`core\wip.py` `k1_work`, key `k1w`). The old "1040 Ultimate K-1 WIP …"
+    file is read once when a work without `k1w` is opened, and never written again (`pages.save_k1_work` = save the work).
+    Save as… therefore keeps the K-1 work too now.
+  - **Older work carried into the K-1 tab, once** (`core\k1tab.py` `carry_over`, when a work is opened): K-1 UT's corrected
+    amounts (`l:`), its added lines and K-1 Verification's statement amounts (`a:` + `au:` = the "see statement" line they sat
+    under, or "stmt" when none), the 11 S terms (`s11:`), 11 ZZ to Schedule 1 (`sch11`), Count / Don't count (`dup`). A K-1
+    whose column already has tab corrections keeps the tab's. The old keys then leave the K-1 state (`carried` = the day), so
+    nothing is carried twice; K-1 UT ticks on those lines follow them to the new line ids. The K-1 section says "Work saved
+    before on K-1 UT / K-1 Verification … was moved into the K-1 tab for n K-1s".
+  - **Lines added before that differ:** a work saved with "Add to Income Summary" lines (`r["k1"]`) whose amounts differ from
+    the K-1 tab's → the K-1 section lists them ("<line>: was X, now Y"), the problems box at the top says "K-1 lines differ from
+    the ones added before", and **Forget the lines added before** drops them (`k1tab.old_package_diff`; the K-1 box's old
+    Remove address). The Income Summary already shows the tab's amounts (since step 2); nothing changes silently.
+  - **Fixed the same day (Lady: "Yes, fix it"):** the K-1 tab's row "11 ZZ goes to Schedule E (not Schedule 1)" did the
+    opposite (ticked = Schedule 1). Now it does what it says: **ticked = Schedule E**, and it starts ticked (as read - Schedule E,
+    the old default, so the samples and the archive check don't change); unticked = Schedule 1 (`k1tab.flatten` /
+    `corrected`). The carry-over turns K-1 Verification's old "Schedule 1" into unticked. A K-1 ticked in the tab before the fix
+    (which then went to Schedule 1) now goes to Schedule E, as its label said. Tests: `test_k1tab` (ticked as read, unticked =
+    Schedule 1, the same summary as the old route), `test_k1_carry`; the archive check unchanged. Not tried in the browser
+    (no page change: the row's value only; no sample K-1 tried there has 11 ZZ).
+  - Archive check: the scenario no longer opens the K-1s page in this app (Run check makes the K-1 run); the work's new `k1w`
+    is left out of the comparison (new, not different). Both sample clients = python-final.
+  - Tests: new `tests\test_k1_carry.py` (5: the K-1 work inside the work in progress and no K-1 work file, older work carried
+    once - correction, statement amount under its line, 11 ZZ, a tick following its line, K-1 UT showing it - the tab wins,
+    the old K-1 work file read once, lines added before that differ flagged); `test_k1s_page` (no K-1s page, the K-1 section,
+    "←" to the Summary; the K-1s-page / Add K-1 PDFs… tests removed), `test_k1prep` / `test_k1route` follow (the K-1 work from
+    the work in progress). Tried in the browser (Sample's 3 K-1s): the K-1 section (3 K-1s, a name → the K-1 1065 tab), K-1 UT
+    and K-1 Detail from its buttons and back with "← 1040 Ultimate (this client)". Full suite: 127 passed (the archive check
+    included), the 5 known failures (2026-11-30).
+- **2026-12-01 — 1099-R box numbers apart, export per form tab, page-text memory, clean-up** (Lady: "do this now"; pending
+  lists 2026-11-21 item 1, 2026-11-05 items 2 and 5, 2026-11-23 item 2):
+  - **1099-R (and MISC / NEC / SA / 1098-E) when the box number is printed apart from its name:** `core\parsers.py`
+    `_page_copies` also takes a label whose box number ("1", "2a" …) is a word of its own just left of the name on the same
+    row (`_number_left_of`); `_r_extras` finds "IRA/SEP/" with "SIMPLE" on the next line. Test: `tests\test_copies.py`
+    `test_1099r_box_number_apart_from_its_name` (a made-up 401(k) 1099-R, 3 copies on one page, amounts with "$"; fails on
+    the old code). Not tried on the client's file (not here - masked or made-up files only).
+  - **Export for UT data entry on every form tab** (`core\formexport.py`, the button under the table): every form of that
+    type, with the tab's corrections (saved first), as the same CSV as K-1 UT's export - "UT data entry <tab> <year> -
+    <client>.csv". Follows each tab's own row list, so a box added to a tab is exported too. One row per box with a value
+    (blank / 0 / unticked left out), the description in `note`; `doc_id` = the document's id # the form's number in the file;
+    `recipient_id` = XXX-XX + the last 4 (W-2 box a, else the form pages' SSN); a brokerage statement split by form
+    (1099-INT / DIV / B / MISC / NEC / OID rows); 1099-B as totals per Form 8949 box (1d / 1e / 1f / 1g, the box letter as
+    the code), the gain left out (UltraTax works it out); **no 1099-DA** (Lady, same day: "Skip the 1099DA. We will use
+    Koinly, that includes + reconciles 1099DA") - no button on the 1099-DA tab, a statement's 8949 boxes G-L left out; W-2 box 12 codes checked
+    against the IRS list (`valid_in_ut`), states / localities as the code. `entry` blank (entry rules exist for K-1s only),
+    except what the bot can't type: `hand` + reason (a term with no Form 8949 box; only the gain read). No button on the K-1
+    tabs (K-1 UT exports them) or on 1099-G / K / 5498 (no reader). **The contract** `design\ut_export_format.md` has the new
+    part "Other forms (the form tabs)" (tables Forms, Codes, Text boxes) and rules 2-4 / 6 widened; `tests\test_ut_export_format.py`
+    reads those tables and checks made-up forms and every Sample form type (a W-2 correction reaching the export).
+    **UT Data Entry reads only K-1s:** these files wait for its Tab maps (W-2, 1099 …) - built there, with Lady.
+    Open (decide when UT Data Entry's side for these forms is built): whether "entry blank" stays, or every row gets `bot`.
+  - **Page-text memory** (`core\pdfengine.py`): a page's text, words and blocks are kept the first time they are pulled out
+    (per file - path, size, last change - and page) and handed back after that (a copy); forgotten at every Run check
+    (`runcheck.run`); never kept for a PDF whose pages were cut / added or one opened from bytes. On Sample (Run check with
+    the prior-year return) MuPDF is asked 300 times instead of 1,285; the results are the same with and without it (summaries
+    and inventory compared), and the archive check passes. Time on this computer: within the noise (pdfplumber is the slow
+    part here); in the browser each ask crosses to MuPDF.js, so that is where it saves time.
+  - **Clean-up:** `core\k1v\screen_verify.py` no longer borrows from the old return-based check: `norm` moved in (unchanged)
+    and the three FYI texts it took from the old map (13AE, 20N, 20V) are in its own FYI list - the same result.
+    `core\k1v\verify1040_parser.py` and `verify1040_rules.py` deleted; `verify1040_excel.py` stays (the entry check's Excel).
+  - Full suite: 132 passed (the archive check included - both sample clients = python-final), the 3 known failures (test_cases_found, the 1040_Complete Documents / Summary rows of the two files taken out of that folder). Browser (Sample): the archive check 0 differences on every sheet and page;
+    the export buttons (W2, 1098-M, 1099-Comp, 1099-R, 1099-SA) download, a W-2 box 1 typed just before the click is in the
+    file; none on the K-1 tab.
+- **2026-12-02 — fillable PDFs flattened; the Sample K-1s' missing EIN / name explained** (Lady: "Do the other smaller items";
+  readers: "we will only need readers for K-1" - the 1099-G / 1099-K / 5498 readers belong with UT data entry, skipped for now;
+  per-form reading of SSA-1099 / 1098-T / 1095-A is reader work, left on the list):
+  - **Fillable PDFs** (decided 2026-11-02, BUILD_HISTORY "AI (Claude API)"): found first - the PDF engine (PyMuPDF / MuPDF.js)
+    already reads what was typed into form fields, but pdfplumber (the K-1, Koinly, prior-year return, carryover and people
+    readers) sees only the page and missed it. Now those readers open the PDF through `core\pdfutil.py` `plumber`: a
+    filled-in fillable PDF gets a flattened copy in memory (`core\pdfengine.py` `flat_bytes` / `flatten`: the fields' values
+    printed onto the pages, comments left alone, no password on the copy, made once per file while a Run check lasts); any
+    other PDF is opened as before. The file itself is never changed. The AI's copy of a PDF is flattened too
+    (`core\ai\docs.py` `pdf_bytes`). Browser engine: `filledFields` / `bake` in `web\mupdf_bridge.mjs`, `filled_fields` /
+    `bake` in `web\py\pymupdf_js.py` (the form's field list is looked at first, so an ordinary PDF costs nothing).
+    The UT print reader (`screen_parser`, pypdfium) is unchanged - UT prints aren't fillable.
+    No sample PDF is a fillable form, so the samples' results can't change.
+  - Tests: new `tests\test_fillable.py` (5, made-up PDFs: pdfplumber sees the typed value only through the helper and the file
+    is unchanged; an ordinary PDF as before; an unfilled form; a password-protected form; the AI copy) - pass. **Not run** (Lady,
+    2026-12-02: "Do not run the test") at first; both done later the same day with the manual documents (full suite 143 passed;
+    the MuPDF.js side tried in the browser - see the next entry).
+  - **Sample K-1s with no EIN / name (pending list 2026-11-05 item 7) - not a reader problem:** on the three K-1s in
+    `tests\samples\Sample` the masking app typed placeholders over the EIN and partnership name ("12-3456789", "ANONYMOUS") in
+    Helvetica; the K-1's own values are in Courier, and the reader takes Part I values in the values' font only, so it treats the
+    placeholders as label text. On K-1_Sample (masked another way) it reads a name on 26 of 27 K-1s and an EIN on all 27.
+    Not changed: all three Sample K-1s carry the same placeholder EIN, so reading it would make them look like copies of one
+    partnership (Count / Don't count). The Sample K-1s keep using the file's fingerprint in their summary keys.
+- **2026-12-02 — manual documents built; the Summary + line's ×** (Lady: "do this now"; the plan "Manual documents" below):
+  - **× on a Summary + line** sits right of its name now, on the same line (before it wrapped under the full-width name box):
+    `templates\summary.html` `span.namex`, `static\style.css`.
+  - **Documents typed by hand** (`core\manual.py`): **+ Add document** at the top of each form tab and **+ Add form** (a
+    dashed tab button: pick the form type) - issuer, EIN, recipient name, SSN last 4. The document gets an id made by the app
+    (16 hex characters, like a file's), is kept in the work in progress (`r["manual"]`, a new key in `core\wip.py` KEYS), and
+    its amounts are the tab's own corrections (`r["formview"][<form>]["<id>#0"]`). At Run check / opening the work / each change
+    it joins the run's documents (`manual.inject`) as a document with no file - "Manual · no file — <form> <issuer>" in the
+    Document inventory and on the Income and Deduction Summary - and its result is worked out from its column by the form's
+    own "result again" step, so it reaches the Summary under per document, the UT data entry export (with its EIN and the
+    recipient's last 4) and Verify return like a read document. Not listed in the saved files' id table (`core\docid.py`
+    fps), so reopening never calls it a file not found; Add more documents… keeps it.
+  - **Form types:** W2, 1098-M, 1098-E, 1098-T, 1095-A, 1099-B, 1099-DIV, 1099-INT, 1099-MISC, 1099-NEC, 1099-OID, 1099-R,
+    1099-SA, SSA-1099. **Not:** K-1s (the K-1 tab feeds K-1 UT / K-1 Detail through its own route - a separate job, said before
+    building), 1099-DA (Koinly). **Tabs:** as planned, only tabs with documents + "+ Add form" (Lady to confirm).
+  - **Lines:** the 2-4 usual boxes are shown at once (`manual.FORMS`: W-2 1 / 2, 1099-INT 1 + withholding, 1099-B box A / D
+    proceeds and cost …); **Add a box** (a dropdown under the Document line) offers every other box of that form not shown yet
+    (a typed 1099-INT only the 1099-INT boxes + withholding: `manual.SECTIONS`); W-2 box 12 / 14 / state / local keep their own
+    + on the row. **× on the column header** removes the typed document and its values.
+  - **Complete box lists** (`core\formview.py` DEFS): the boxes the tabs lacked were added as rows shown only when a form has
+    a value there - 1099-R 6, 8, 9a, 10-13, 15, 17-19; SSA 3, 4; 1095-A 33A / 33B; 1098 box 11; 1099-INT 7, 14, 17; 1099-OID
+    2-11, 14; 1099-DIV 2b-2f, 6, 8-10, 13, 16; 1099-MISC 7, 14; 1099-NEC 2; 1099-B §1256 8-10. A read document's tab looks as
+    before. The new text boxes are in `design\ut_export_format.md` "Text boxes" (the export checks them).
+  - **1099-B typed:** box groups added on the tab are worked out like read ones; a typed box's gain = proceeds - cost + market
+    discount + wash sale, and a term's totals = its boxes' sums (`formview._stmt_redo`, only for typed documents - read
+    statements unchanged).
+  - **Summary "+" stays** (single-amount items); a new + line shows under it: "For a W-2, 1099 or K-1, add it on the form's tab
+    instead … here only the amount and withholding are checked." (goes with the line's ×).
+  - **Duplicates** (above the form tabs, every tab): a read document of the same form type and payer (EIN, else issuer name)
+    as a typed one -> "looks like the typed one … **Replace the typed one** / **Keep both**" (the offer when the client's PDF
+    is added later); same payer + same amount on two documents, or a Summary + line naming a document's payer with its amount
+    -> "Possible duplicate". `manual.checks`.
+  - Archive check: `manual` is left out of the comparison (new, not different); no sample has a typed document.
+  - Tests: new `tests\test_manual.py` (6: every form type one column + its tab; amounts on the Summary (W-2 with withholding,
+    1099-B box A gain 200, dividends) and in the export (EIN, last 4, box 12 code); kept in the work and back when opened with
+    one more document, not "not found"; removed with its values; duplicates / replace / keep both / a Summary line; the page
+    addresses, 1099-DA refused). Full suite: 143 passed (the archive check included - both sample clients = python-final; also the fillable-PDF change of the same day), the 3 known failures. Tried in the browser (two Sample documents): + Add form →
+    1099-INT tab made and opened, 125 typed → on the Income Summary; Add a box → box 13; a typed W-2 with the read W-2's EIN and
+    box 1 → the replace offer + "Possible duplicate" → Replace the typed one → gone; × on a typed 1099-INT → the tab goes; the
+    Summary + → the warning, × right of the name. Also the fillable-PDF flattening ran in the browser's engine (a made-up
+    fillable K-1: filled field found, flattened, copy written - MuPDF.js's only message: the "decrypt" save option is
+    deprecated, from the stand-in's older `tobytes`; left as is).
+- **2026-12-02 — every form tab always shown; the + in the tab's band** (Lady: "I want all the document tabs always visible. The
+  + on the top, on the band … even if no documents on the tab"; "yes"):
+  - **All 21 form tabs always** (W2 … SSA-1099 and K-1 1065 / K-1 1120-S), with or without documents (`core\formview.py` tabs);
+    they wrap onto a second row. **Replaces the 2026-11-24 rule** (a tab only for the client's form types). A tab's count
+    "(n)" shows only when it has documents.
+  - **The dark band (Box / Description / the column slots / Total) shows on every tab**, also empty ones; a tab with no reader
+    (1099-G, 1099-K, 5498) shows the band and lists its documents under it.
+  - **The + is in the band**: in the first empty column slot after the last document (a full tab: beside Total). It opens the
+    issuer / EIN / recipient box and makes a typed document in that column. It replaces the "+ Add document" button above the
+    table and the "+ Add form" tab button (both gone). No + on the K-1 tabs, 1099-DA, 1099-Comp, 1099-G / 1099-K / 5498.
+  - The K-1 UT / K-1 Detail buttons and Export for UT data entry show only on a tab with documents.
+  - Fixed on the way: the header refresh rewrote every column header and wiped the + (as it did the × earlier) - the + slot is
+    left alone (`static\forms.js` refresh).
+  - Tests: `test_form_tabs` / `test_k1tab` follow (every tab listed, empty ones with n = 0; K-1_Sample's tabs 8, 8, 8, 8 + the
+    empty 1120-S). The area's test files: 37 passed (form tabs, K-1 tab, typed documents, K-1 pages). Tried in the browser
+    (two Sample documents): 22 buttons (Summary + 21), the band and + on the empty 1099-INT / W2 tabs, no + on K-1 1120-S /
+    1099-G / 1099-DA, the + → "Demo Bank" typed → 1099-INT (1), the + moved to the next slot. Full suite not run (a page change
+    in one area - the testing table).
+- **2026-12-02 — a typed document is filled in its own column** (Lady: "do we need this band? I want the + … to make all the
+  fields in the tab editable so all the info can be added directly on the document column"; "yes. no testing, i will test"):
+  - **The + in the band adds the column at once** - no "New document typed by hand" box (removed). The cursor goes to the new
+    column's Issuer box.
+  - **Details typed at the top of the column:** an **Issuer / EIN** line (shown when the tab has a typed document; read
+    documents show their issuer there) and the **SSN / Name** line as two boxes (recipient name, SSN last 4). Saved as typed
+    (`/manual/<run>/info`, `core\manual.py` `set_info`), no page redraw; the column's heading follows. A W-2's details are
+    also its boxes c / b / e / a, a 1098's its lender / borrower (`manual._head`), kept in step on the page (`forms.js`
+    setInfo) so the tab's next save can't undo them.
+  - **Every box of the form is open in the column** (`manual.all_lines`: the form's fixed rows; a 1099 only its own sections +
+    withholding; a typed 1099-B shows Form 8949 boxes A-F). The "Add a box" dropdown is gone. W-2 box 12 / 14 / state / local
+    and 1098 box 10 keep their + on the row. Rows are shared on a tab, so a read document shows blank cells on the extra boxes.
+  - **Not tested here** (Lady: "no testing, i will test") - only checked that the changed files parse. `tests\test_manual.py`
+    follows (every box in the column; a new test for the details typed in the column) but was not run.
+- **2026-12-02 — the K-1 tab owns the list of K-1s; typed K-1s** (Lady: the plan "K-1 tab owns the list of K-1s", "yes, go
+  on that order"):
+  - **The search first (her ask): nothing from K-1 Detail (K-1 Verification) reaches the Summary or Verify return.** The
+    Summary's K-1 lines come only from the K-1 tab (`k1tab.package`, no totals-page corrections); Verify return's K1-2 check
+    compares the UT print with those lines; the old K-1 UT / K-1 Verification values are read once, at the carry-over (step 5).
+    **Leftovers found and fixed:** (1) the K-1 entry check, when the UT print was loaded, used the K-1 run's own saved values
+    until something re-ran it - now always the tab's K-1s (`k1tab.recheck`; `runs.attach_screens` only reads the print);
+    (2) the old addresses `/k1v/add` (Add to Income Summary, no button since step 2) and `/k1v/manual` (statement amounts, no
+    boxes since step 4) are gone, with their code (`k1.add_to_income_summary`, `statement_amounts`, `_added`) and K-1 Detail's
+    dead "upload" script (`report.html`; its statement post does nothing when information only); (3) dead code:
+    `prep.effective`, `prep.summary_corr`, the no-client path of `prep.for_check` (every K-1 run belongs to a client).
+    Archive check: in this app the scenario no longer posts to the two removed addresses; their answers ("manual", "add")
+    are left out of the comparison (`tests\harness.py`).
+  - **One list** (`core\k1tab.py` `all_k1s`): the K-1s the reader read (the K-1 run) + the K-1s typed by hand. The tab's
+    columns, the Summary's K-1 lines, K-1 UT and its export, K-1 Detail, the copy check and the K-1 entry check all take it
+    from there (K-1 UT / K-1 Detail / the entry check get it through `for_k1ut`'s `k1s`). The reader only reads the PDFs.
+  - **The copy check** (same partnership + partner) now runs on the corrected K-1s, read and typed (before: on the K-1s as
+    read). The samples have no copies, so nothing changed there.
+  - **Saved K-1 work keyed by the K-1, not the run's number** (found while planning): K-1 UT's ticks and K-1 Detail's ticks /
+    comments / UT # were saved under the run number (file number x 1000 + page) - the file number follows the documents'
+    names, so adding a K-1 PDF that sorts earlier moved them onto other K-1s. The work in progress now saves those keys as
+    "c:<column id>" (`k1tab.state_to_saved`, in `wip.k1_work`) and they are turned back into this run's numbers when the work is
+    opened (`state_from_saved`, Run check). Older work (number keys) opens as before and is saved the new way from then on.
+  - **Typed K-1s:** the + in the K-1 1065 / K-1 1120-S band (as on the other tabs). Issuer (the partnership), EIN, recipient,
+    SSN last 4 (= box E) at the top of the column; Part II open below; box lines with the tab's "Add a line". The typed K-1
+    gets a run number past the files (900001 …; `k1tab.typed_k1s`), its column id is the typed document's id + "#0", its
+    export `doc_id` the id + "#1". With no K-1 PDF at all an empty K-1 run is made for it (`k1tab.ensure_run`), so K-1 UT and
+    K-1 Detail open ("Typed by hand (no file)" where a read K-1 shows its PDF page). A typed K-1 1120-S shows on its tab only
+    (no Summary route / K-1 UT for 1120-S yet - pending list 2026-11-02 item 6). Document inventory: a K-1 document "Manual ·
+    no file" (`manual.doc`).
+  - Tests: `tests\test_manual.py` + 2 (a typed K-1 in the tab's columns, on the Summary, on K-1 UT with its doc_id, in the entry
+    check; the K-1 pages' saved keys by column and back on reopening); `test_k1route` loses the Add test (address gone). Full
+    suite: 145 passed (the archive check re-run after leaving out K-1 Detail's ticks the scenario sent with the old Add, state 'items' - both sample clients = python-final), the 3 known failures; in 1040_Complete's Documents rows one new line: the IBM 401(k) 1099-R is now read (key: not read) - the 2026-12-01 box-number fix working on that file. **Key updated (Lady: "Yes, update it")**: Program read = read, its boxes (1 = 35,000, 5 = 35,000, code G, 2a blank) and its Summary row now Pension and annuities 0 ("Checked" left blank for Lady); 1040_Complete's only differences left are the two files taken out of that folder. Tried in the browser (a Sample W-2 + K-1): the + on the K-1 1065 band → a typed column beside the
+    read K-1, Part II + Add a line; box 5 = 120 → "K-1 Demo Partners LP 120" on the Income Summary, "2 K-1s" in the K-1
+    section; K-1 UT and K-1 Detail list it as #2 "Typed by hand (no file)"; no page errors.
 - **Phase 1 built (2026-11-16, in the old folder):**
   - `core\pdfengine.py` is the one PDF door: nothing else in `core\` imports PyMuPDF (`pdfutil.py`, `utscreens.py`,
     `ai\docs.py`, `k1v\ut_entry.py` go through it). Its header lists what the browser stand-in (MuPDF.js) must cover.
@@ -605,13 +1102,75 @@ section titles — written for the desktop app: its rules stay, its desktop deta
 - **AI (Claude API):** "Parse with AI" on ticked documents, one call per document, nothing counts until confirmed, two models,
   saved by fingerprint, guidance not training, scans as images (no OCR) — history: "AI (Claude API)" (2026-11-02).
   Learning plan: https://claude.ai/artifact/UF1Bn9myJWtaZPaJq6XyYF
-- **Fillable PDFs flattened** before the readers and the AI (small step, can come first) — same section.
+- **Fillable PDFs flattened** before the readers and the AI — built 2026-12-02 (see the status).
 - **Masking and the Print return app = separate apps;** the masking code to take out of the 1040 is listed there —
   history: "Masking and printing = separate apps" (2026-11-02).
 - **Form view — what is left** (the form tabs were built 2026-11-23, see the status): a reader for 1099-G, 1099-K and 5498 (their
   tabs only list the documents); per-form reading for SSA-1099, 1098-T, 1095-A (pending list 2026-11-23).
-- **Generic export CSV for every form + an export button per form tab** — history: "K-1 Prep and UT data entry" (2026-11-05);
-  pending item 2 of the 2026-11-05 list.
+- **Generic export CSV for every form + an export button per form tab** — built 2026-12-01 (see the status); UT Data Entry's
+  side (Tab maps for these forms) is not built.
+- **AI reader for the form tabs (Lady, 2026-12-02) — plan, not built.** The AI reads standard forms Python can't read (scans,
+  odd layouts) and returns **the same rows the Python reader returns**, so the document lands in its form tab and everything
+  after it works unchanged: the Document inventory, the Income and Deduction Summary (through the existing routing), the UT
+  data entry export and Verify return. All boxes are kept, not only the Summary ones (e.g. K-1 20AE, Item K, state codes).
+  - **Generic, one reader for every form type:** one instruction file (`ai_requests\read_form.md`: identify the form, read
+    every box, never guess - blank + flag, copy amounts exactly, give the page of each value). The box list is added
+    automatically from the matching tab's row list (K-1 codes from `core\k1v\k1_codes.py`), so there is no second list to keep.
+  - The AI names the form type itself (no separate "what form is this?" step); the app sends the result to that tab.
+  - **Many documents at once:** the preparer ticks the documents and clicks once; the app sends **one call per document**, in
+    small parallel waves (accuracy, one bad scan fails alone, results fill in as they arrive).
+  - **AI cells are marked** ("AI read") and count only after the preparer ticks the line green (the existing rule: AI amounts
+    count only once confirmed).
+  - **Checks before the rows are taken:** every box / code must exist on the tab's list or in `k1_codes.py` (an invented
+    code comes back as a flag, not a value); amounts must be numbers.
+  - **Order: K-1 first, then W-2,** then the other forms (they should mostly just work once the reader is generic).
+  - **Not for:** brokerage composites (long - Python only, or AI on the summary pages only); 1099-DA (Koinly); forms with no
+    tab row list yet (1099-G, 1099-K, 5498) until their tab has one.
+  - Needs the API key decision first (Cloudflare Worker or a key each user enters - see AI requests above).
+- **Manual documents (Lady, 2026-12-02) — built the same day (see the status; K-1s and 1099-DA not typed).** A person typing is the third way a document gets in (after the
+  Python reader and the AI reader), and it lands in the same form tabs, in the same row shape.
+  - **"+ Add document" at the top of each form tab:** a whole new document typed by hand. It also shows in the **Document
+    inventory** as "Manual · no file" (the inventory stays the one complete list). Needs issuer, EIN, employee / recipient.
+    It gets an id made by the app (today ids come from the file's fingerprint) and is kept in the work in progress. Its
+    amounts go under "per document", tagged "Manual". It goes to the UT export and Verify return like any read document.
+  - **Tabs:** only tabs with documents are shown, plus one **"+ Add form"** button with a dropdown of every form type -
+    picking one creates the tab with a blank document. (Lady first thought of always showing every tab; this gives the same
+    choice without ~18 empty tabs. Lady to confirm.)
+  - **Lines of a new document:** the 2-3 boxes almost every form has are pre-filled (W-2 1 and 2; 1099-INT 1); the rest come
+    from a **"+ line" dropdown** of every possible box for that form (not all boxes shown at once).
+  - **Needed first: a complete box list per form** (every IRS box and code, like `k1_codes.py` for K-1s) - built 2026-12-02
+    in the tabs' row lists (`core\formview.py` DEFS); the AI reader uses the same lists.
+  - **The Income and Deduction Summary "+" stays** (checked in the code 2026-12-02: a "+" line IS in the UT verification -
+    `core\utscreens.py` checks its amount and Fed. w/h against UT as "line added by preparer", and `core\verify.py` counts it
+    in the category ties and looks for it on the return). What it lacks: **only the amount and Fed. w/h are checked** (no
+    detail boxes - W-2 state / box 12 / box 14, 1099-DIV qualified / foreign tax / 199A …) and **it is not in the UT data
+    entry export** (the export comes from the form tabs). So the Summary "+" is for single-amount items with no form (other
+    income, an adjustment, a carryover). When + is clicked, a warning: *"For a W-2, 1099 or K-1, add it on the form's tab
+    instead. Then every box is verified and goes to the UT export; here only the amount and withholding are checked."*
+  - **Duplicates:** a rule check - same EIN (or issuer name) and same amount on two documents / Summary lines → "possible
+    duplicate" warning. When "Add more documents" reads a document that matches a manual one (the client uploads the PDF
+    later), it offers to **replace the manual one** with the read one.
+  - Also: the work in progress keeps manual documents; "Add more documents" never wipes them; the archive check lists them as
+    new, not different.
+- **K-1 tab owns the list of K-1s (Lady, 2026-12-02) — plan, not built; do this before typed K-1s.** Today the K-1 tab sits on
+  top of the K-1 run (`core\k1v\runs.py`, the K-1s as read, each one = a PDF page) - history: K-1s were built first as their
+  own app and the tab was added on top. The run owns the list of which K-1s exist, so a typed K-1 (no file, no page) is
+  invisible to K-1 UT, K-1 Detail, the Summary, the export, the copy check and Verify return's K1-2 check.
+  - **Target (same as every other form tab):** the K-1 tab owns the list - read K-1s + typed K-1s - and the corrections.
+    The K-1 reader (`k1_parser.py`, the rules) is shared code: it reads the PDFs and hands the K-1s to the tab, nothing else.
+  - **K-1 UT and K-1 Detail (K-1 Verification) are appendices:** separate screens that only **read the tab's corrected K-1s,
+    read-only**, and feed nothing back to the 1040, the Summary or Verify return. K-1 UT keeps only its own "checked for
+    UltraTax" ticks and the partner's last 4. K-1 Detail adds its own value (rules: where in UT / why, statement detail,
+    totals, Excel). Lady's rule: one reading and logic; only the screens, the deliverable and the UT interpretation differ.
+  - **No separate K-1 engine / app** (Lady asked; decided against): a separate run would not see the tab's corrections, typed
+    K-1s or Count / Don't count, and would be a second place to fix a bad read. A K-1-only package is reviewed by starting a
+    1040 run with only the K-1 PDFs (no prior-year return - box E then shows its problem unless the last 4 are typed).
+  - Verify return's K1-2 check and the copy check read from the tab too. The copy check (same EIN + same partner) later joins
+    the general duplicate check planned for all forms.
+  - **First, confirm with a search** that nothing from K-1 Verification still reaches the Summary or Verify return (its old
+    statement amounts were carried into the K-1 tab once, step 5 - that should be the only link). Report what is found.
+  - Then typed K-1s = "+ Add document" on the K-1 tab: Part II at the top of the column, box lines with "Add a line". Re-run
+    the K-1 screens' tests and the archive check afterwards.
 
 ## Open questions
 - The conversion plan's open questions (Drive links, master checklist, more sample clients; K-1 pages inside the app and
@@ -620,7 +1179,7 @@ section titles — written for the desktop app: its rules stay, its desktop deta
   kept local, not in git.
 - One start file for all the apps, or each started on its own? — history: "Masking and printing = separate apps".
 - 1099 composite joint accounts: how UltraTax carries them (decide when the composite is built) — history: "Form view — next forms".
-- The Sample K-1s read with no EIN and no partnership name — pending item 7 of the 2026-11-05 list.
+- ~~The Sample K-1s read with no EIN and no partnership name~~ — explained 2026-12-02 (masking placeholders, see the status).
 - 1120-S K-1s: box E untested (no sample) — history: "K-1 reader: box E".
 - 13 AE by hand: where it goes in UltraTax (Lady adds it; the reason now says just "By hand") — `ut_entry.py`.
 - Test case `tests\samples\K-1_Sample` has no answer key yet (`make_key`), so `test_cases_found` fails until it has one.
@@ -632,14 +1191,14 @@ List of 2026-11-02:
 - 6. 1120-S K-1s through the same route as 1065 (`handoff.FORMS`).
 
 List of 2026-11-05:
-- 2. Generic export CSV + export button per form tab (W2, 1098-M first).
+- 2. ~~Generic export CSV + export button per form tab~~ — built 2026-12-01 (see the status).
 - 4. One UT check for K-1s: Verify return skips the K-1 lines and shows the K-1 entry check's result — now planned as Verify
   return's K-1 section (`design\conversion_plan.md`, 2 · Verify return; brief 2026-11-21).
-- 5. Clean-up: move what `screen_verify` borrows (`norm`, `MAP`) into it; delete the old `verify1040_*` files.
-- 7. Sample K-1s: no EIN / name read — look at the reader with Lady (correct the note and the test keys if needed).
+- 5. ~~Clean-up: move what `screen_verify` borrows into it; delete the old `verify1040_*` files~~ — done 2026-12-01.
+- 7. ~~Sample K-1s: no EIN / name read~~ — explained 2026-12-02 (masking placeholders in another font; reader unchanged).
 
 List of 2026-11-21 (after the K-1s tab brief):
-- 1. **1099-R not read when the box number is printed apart from its name** (a 401(k) plan's 1099-R, IRS layout, 3 copies on
+- 1. ~~**1099-R not read when the box number is printed apart from its name**~~ — built 2026-12-01 (see the status). (a 401(k) plan's 1099-R, IRS layout, 3 copies on
   one page, amounts with "$"). The "1" sits just left of "Gross distribution" on the page but was written as separate
   text, so `_page_copies` (`core\parsers.py`) finds no "1 Gross distribution" line and reads nothing. Fix: also accept
   the box number as the word just left of the name on the same row. The function is shared with MISC / NEC / SA / 1098-E,
@@ -650,22 +1209,13 @@ List of 2026-11-23 (form tabs brief):
 - 1. **Per-form reading for SSA-1099, 1098-T, 1095-A** (later, Lady). Until then they read one form per file; the brief adds
   the note "This file seems to hold more than one <form> — check." Today the 1098-T takes the first value of each box from
   any page and the 1095-A the last line 33 it finds, so a file with two forms can mix them.
-- 2. **Page-text memory in `core\pdfengine.py`** (later speed-up, Lady): keep each page's text / words the first time they are
+- 2. ~~**Page-text memory in `core\pdfengine.py`**~~ — built 2026-12-01 (see the status). (later speed-up, Lady): keep each page's text / words the first time they are
   pulled out (by the file's fingerprint + page number, cleared at each Run check), so the document scan, the readers and the
   SSN search never ask MuPDF for the same page twice. Results don't change; the archive check proves it.
 
 List of 2026-11-24:
 - 1. ~~Read documents can't be changed on the Summary~~ — built 2026-11-24 (see the status).
-- 2. **Reconciliation Summary (Excel)** (Lady, for her boss, 2026-11-24): one workbook, the comments included on every tab
-  except the K-1 one. Tabs:
-  - **Notes** - loosely after Lady's picture: a heading block (entity type 1040 Individual, tax year, accounting method,
-    preparer, reviewer, date), then Questions (check off when cleared; answer / notes / document links), Documents needed
-    (check off when received; notes), Prep comments & notes (reminders for prep & self-review; notes for reviewer; notes for
-    next year), Reviewer comments;
-  - **Document summary**, **Income summary**, **Client info** (Karbon + documents), **Schedule C**, **Schedule E**;
-  - **K-1 summary** - the data only, no comments.
-  On the Summary's bottom bar: the **Print Page** button goes, and **Income and Deduction Summary (Excel)** is replaced by
-  **Reconciliation Summary**. Not built - waits for "go" (questions first: where each Notes section's lines come from).
+- 2. ~~Reconciliation Summary (Excel)~~ — built 2026-11-25 (see the status).
 
 - 3. **Brief `design\brief_2026-11-24_k1_documents.md` — K-1s as documents** (Lady: "step by step, stopping after each";
   before Verify return's K-1 section, then the Reconciliation Summary). Answers to the questions asked first (Lady,
@@ -675,7 +1225,43 @@ List of 2026-11-24:
     keyed by the file's fingerprint + page. The old K-1 work file is read once to carry its work over (step 5), then not
     written any more.
   - **11 S Short-term / Long-term** choice: in the K-1 tab, on each 11 S line (next to the 11 ZZ → Schedule E tick).
-  - Built so far: see the status (step by step).
+  - **All 5 steps built** (steps 3-5 on 2026-12-01) - see the status. Next in Lady's order: Verify return's K-1 section.
+  - The K-1 tab's "11 ZZ goes to Schedule E" row now works as labelled (fixed 2026-12-01, status step 5).
+
+- 4. ~~Form tabs / K-1 tab / buttons — look and feel (a–h)~~ — built 2026-11-25 (see the status).
+
+List of 2026-11-26 (Lady) - built 2026-11-30 (see the status):
+- 1. ~~**First page: "Save my work in" folder.**~~ A new field with **Pick a folder…** (Chrome's folder window, read + write).
+  Documents added with **Add a folder…** fill it with that folder automatically (still changeable). The WIP and the K-1 WIP
+  save there on every change (as today when a writable folder is known). The Summary shows "Saved hh:mm" or the error.
+  The last folder picked is remembered between sessions (its handle kept in IndexedDB, like the master checklist; Chrome
+  asks again with one click). No folder picked: Run check still works - the safety copy in the browser (Lady's point 3,
+  not written down yet) and a **Save as…** on the Summary instead of **Choose a folder…**.
+  The safety copy in the browser: left out at first (Lady, 2026-11-30) - then described: list of 2026-11-30.
+- 2. ~~**K-1 tab, "See statement" lines: no code dropdown**~~ - the code is already printed on the line. Instead a **+** to add
+  more amounts under it (same code). A "See statement" line with no code: the preparer uses **Add a line** instead.
+
+List of 2026-11-30 (Lady) - built 2026-12-01 (see the status):
+- 1. ~~**Safety copy in the browser.**~~ While the work has no place to be saved, and after any failed save, the latest WIP is
+  kept in the browser's private storage (Origin Private File System or IndexedDB - IndexedDB already holds the remembered
+  folder / master checklist). The Summary says "Saved in this browser only — Save as… to keep it with the client". On the
+  start page, when a safety copy exists for the same prior-year return (matched by its fingerprint / taxpayer, as
+  `same_client`), offer to continue from it. No prior-year return picked: offer the newest safety copy that shares at least
+  one document (same fingerprint) with the documents picked (Lady, 2026-12-01). Cleared once the WIP is saved in a real place
+  (folder or Save as… file).
+- 2. ~~**Download WIP**~~ - a small link on the Summary: the work in progress as a normal download (a manual backup).
+- 3. ~~**WIP name**~~ (the file and the safety copy's label): "1040 Ultimate WIP <year> - <client>".
+  - **Year:** prior-year return + 1 → else the tax year read from the documents (the most common) → else the current tax
+    season. Never blank.
+  - **Client:** the client folder's name (Add a folder… only - never the save folder, which is often one folder shared by every
+    client: Lady, 2026-12-01) → the taxpayer's name from the prior-year return →
+    the client name on the Karbon letter → the person's name on the documents (W-2 employee, 1099 recipient) →
+    "Client <yyyy-mm-dd hhmm>". Never a place name from the tab's in-memory drive (e.g. "_files", "pyret").
+  - The safety copy: the same label + the time saved. **Two different clients must never get the same file name.**
+    Decided (Lady, 2026-12-01): at save time, if a file of that name already exists there and belongs to another client
+    (its prior-year return / documents differ), the new file gets the date and time added to its name.
+  - Before (the old `client_label` in core/runcheck.py): the taxpayer's name was meant to come first, else the folder name of the
+    first file picked - which could be an in-memory place name.
 
 Decided not to build: a document-type dropdown — history: "Decided not to build" (2026-11-02).
 

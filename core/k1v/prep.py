@@ -18,7 +18,13 @@ K-1 copies (item 6): same partnership EIN + same partner (box E) + same year.
   another partner   -> both count.
 Not counted = left out of the Interpreter's totals, "Add to Income Summary", the K-1 entry check and the export.
 
-What the K-1 Prep page saves (in the K-1 run's state, written to the K-1 work file) - PREP_KEYS, owned by this page: the
+Since 2026-12-01 (brief K-1s as documents, step 3) K-1 UT is READ-ONLY for numbers: every amount, which lines exist, the
+copies' Count / Don't count and 11 ZZ come from the K-1 tab of the Document inventory (core/k1tab.py: the K-1 with the tab's
+corrections worked in) - build(run, ..., tab=...). Still changed here: the "checked for UltraTax" ticks (pticks) and the
+partner's last 4 (people). pcorr / plines / dup below are what older work saved on this page; they are no longer taken
+(step 5 carries them into the K-1 tab once).
+
+What the K-1 Prep page saved (in the K-1 run's state, written to the K-1 work file) - PREP_KEYS, owned by this page: the
 Interpreter's own whole-state save never changes them:
   pcorr  {line id: typed amount}   corrected amount of one box line (wins over the amount read; also moves the income
                                    summary line's corrected amount, unless the totals tab has its own correction)
@@ -261,23 +267,6 @@ def _merge_amounts(k1s, manual):
     return out
 
 
-def effective(run: dict) -> list:
-    """The run's K-1s with the statement amounts (Interpreter + K-1 Prep), the 11 S (short / long-term) and 11 ZZ (Schedule 1)
-    ticks - what the Interpreter shows."""
-    st = run.get("state") or {}
-    ks = merge_manual(run.get("k1s") or [], all_manual(run), run.get("flags") or st.get("s11s") or {})
-    sch = st.get("sch11") or {}
-    out = []
-    for k in ks:
-        if sch.get(str(k["page"])) == "1" and any(l["box"] == "11" and l.get("code") == "ZZ" for l in k["lines"]):
-            k = copy.deepcopy(k)
-            for l in k["lines"]:
-                if l["box"] == "11" and l.get("code") == "ZZ":
-                    l["sch1"] = True
-        out.append(k)
-    return out
-
-
 def apply_corr(k1s: list, pcorr: dict | None) -> list:
     """The K-1s with the box corrections typed on K-1 Prep in place of the amounts read (the amount read is kept in "read")."""
     if not pcorr:
@@ -295,26 +284,16 @@ def apply_corr(k1s: list, pcorr: dict | None) -> list:
     return out
 
 
-def for_check(run: dict) -> list:
-    """What the K-1 entry check compares with the UltraTax input screens: counted K-1s, statement amounts, box corrections."""
-    st = run.get("state") or {}
-    return apply_corr(counted(effective(run), st), st.get("pcorr"))
-
-
-def summary_corr(k1s: list, pcorr: dict | None, build_summary) -> tuple:
-    """Box corrections -> income summary lines. k1s = the K-1s the summary is built from (with line ids).
-    -> ({rid: corrected amount} for the lines a correction moves, {rid: (section key, row)} of the corrected summary)."""
-    if not pcorr:
-        return {}, {}
-    rows = lambda s: {r["rid"]: (sec["key"], r) for sec in s["sections"] for r in sec["rows"]}
-    base, cor = rows(build_summary(k1s)), rows(build_summary(apply_corr(k1s, pcorr)))
-    out = {}
-    for rid in set(base) | set(cor):
-        b = base[rid][1]["amt"] if rid in base else 0
-        c = cor[rid][1]["amt"] if rid in cor else 0
-        if abs(c - b) > 0.005:
-            out[rid] = c
-    return out, cor
+def for_check(run: dict, tab: dict) -> list:
+    """What the K-1 entry check compares with the UltraTax input screens: the K-1s that count, with the K-1 tab's corrections
+    and Count / Don't count (core/k1tab.py for_k1ut) - the numbers K-1 UT shows. (Before 2026-12-02 a K-1 run with no client
+    used the run's own statement amounts and K-1 UT box corrections; every K-1 run belongs to a client now.)"""
+    from core.k1tab import corrected
+    edits = tab.get("edits") or {}
+    choice = {str(p): e["dup"] for p, e in edits.items() if (e or {}).get("dup") in ("count", "skip")}
+    ks = [corrected(k, edits.get(k["page"]) or {}) for k in (tab.get("k1s") if tab.get("k1s") is not None else run.get("k1s") or [])]
+    marks = find_copies(ks, choice)                      # copies on the corrected K-1s (read + typed)
+    return [k for k in ks if (marks.get(k["page"]) or {}).get("counted", True)]
 
 
 # ------------------------------------------------------------------ the K-1 Prep page
@@ -393,13 +372,21 @@ def k1_rows(k: dict) -> list:
     return out
 
 
-def _rows(k: dict, st: dict, interp: list) -> list:
-    """One K-1 card's table: Part II items, then the lines as read (printed as zero: not shown), each "see statement" line with
-    the lines under it (typed on the Interpreter, read-only here, then the ones added here), the Interpreter's amounts with no
-    "see statement" line of their box, then the free lines ("+ Add line"). k = the K-1 as read (no statement amounts)."""
+STMT_MISSING = "Missing amount — add the statement line in the K-1 tab"
+
+
+def _rows_tab(k: dict, kc: dict, e: dict, st: dict) -> list:
+    """One K-1 card's table from the K-1 tab (brief 2026-11-24, step 3) - the same rows, in the same order, as the old page
+    made from its own corrections, so the export doesn't change:
+      Part II items (corrected), then the lines as read (printed as zero: not shown) with the tab's corrected amount, each
+      "see statement" line followed by the lines added under it in the tab, then the lines added "from a statement" with no
+      "see statement" line of their own, then the free lines ("Add a line").
+    k = the K-1 as read, kc = the same K-1 with the tab's corrections (core/k1tab.py corrected), e = the tab's corrections
+    ({row key: value}: "l:<key>" a line's amount, "a:<box+code>" an added line, "au:<box+code>" the "see statement" line it
+    sits under - "stmt" = from a statement with no such line; core/k1tab.py has the full list)."""
+    from core.k1tab import line_key                           # (core/k1tab.py imports this file: imported here, when used)
     pg = k["page"]
-    pcorr, ticks = st.get("pcorr") or {}, st.get("pticks") or {}
-    plines = plines_of(st).get(str(pg)) or []
+    ticks = st.get("pticks") or {}
     rows = []
 
     def add(r):
@@ -411,87 +398,91 @@ def _rows(k: dict, st: dict, interp: list) -> list:
     def desc(box, code):
         return (k1_codes.desc(box, code) or k1_codes.box_name(box)) if box else ""
 
-    def interp_row(j, box, code, a):
-        v = _num(a)
+    def added_row(akey, v, note):
+        box, code = split_key(akey.split("~")[0])
         p, b = line_problem(box, code, v)
-        add(dict(id=f"{pg}|i|{j}", kind="interp", box=box, code=code, desc=desc(box, code), eff=v, problem=p, block=b,
-                 valid=k1_codes.valid_in_ut(box, code), note="from statement"))
+        add(dict(id=f"{pg}|a|{akey}", kind="add", box=box, code=code, desc=desc(box, code),
+                 eff="X" if box in CHECK_BOXES else v, problem=p, block=b, valid=k1_codes.valid_in_ut(box, code), note=note))
 
-    def added_row(x, fixed):
-        box, code, v = x.get("box") or "", x.get("code") or "", _num(x.get("amt"))
-        p, b = line_problem(box, code, v)
-        add(dict(id=f"{pg}|+|{x.get('n')}", kind="add", n=x.get("n"), fixed=fixed, box=box, code=code, desc=desc(box, code),
-                 typed=str(x.get("amt") or ""), eff="X" if box in CHECK_BOXES else v, problem=p, block=b,
-                 valid=k1_codes.valid_in_ut(box, code), note="from statement" if fixed else "added line"))
-
-    for item, label, lines, text in part2(k):
+    for item, label, lines, text in part2(kc):
         add(dict(id=f"{pg}|II|{item}", kind="info", box=item, code="", desc=label, vals=lines, eff=text, problem="", block=False,
-                 **(dict(parts=k1_rows(k)) if item == "K1" else {})))
+                 **(dict(parts=k1_rows(kc)) if item == "K1" else {})))
 
     face = [l for l in k.get("lines") or [] if l.get("check") or l.get("amt") != 0]
-    lid = lambda l: l.get("lid") or f"{pg}|{l['box'] + (l.get('code') or '')}|x"
-    stmts = [l for l in face if l.get("amt") is None and not l.get("check")]
-    under, loose = {}, []
-    for j, e in enumerate(interp):
-        if not isinstance(e, (list, tuple)) or len(e) < 2 or not e[0] or _num(e[1]) in (None, 0):
+    now = {l.get("lid"): l for l in kc.get("lines") or [] if not l.get("manual") and l.get("lid")}   # read lines still there
+    stmt_keys = {line_key(l) for l in face if l.get("amt") is None and not l.get("check")}
+    under, loose, free = {}, [], []
+    for kk, v in (e or {}).items():                           # the lines added in the tab, in the order they were added
+        if not kk.startswith("a:") or _num(v) is None:
             continue
-        box, code = split_key(e[0])
-        cand = [l for l in stmts if l["box"] == box]
-        hit = next((l for l in cand if (l.get("code") or "") == code), cand[0] if cand else None)
-        (under.setdefault(lid(hit), []) if hit else loose).append((j, box, code, e[1]))
-    stmt_ids = {lid(l) for l in stmts}
+        akey, au = kk[2:], (e.get("au:" + kk[2:]) or "")
+        if au in stmt_keys:
+            under.setdefault(au, []).append((akey, _num(v)))
+        elif au:
+            loose.append((akey, _num(v)))
+        else:
+            free.append((akey, _num(v)))
 
     for l in face:
-        box, code, amt, i = l["box"], l.get("code") or "", l.get("amt"), lid(l)
+        box, code = l["box"], l.get("code") or ""
+        i = l.get("lid") or f"{pg}|{box + code}|x"
         if l.get("check"):
+            if l.get("lid") and l["lid"] not in now:
+                continue                                      # unticked in the tab: the line goes
             p, b = line_problem(box, code, None, has_amount=False)
             add(dict(id=i, kind="check", box=box, code=code, desc=desc(box, code), eff="X", problem=p, block=b,
                      valid=k1_codes.valid_in_ut(box, code)))
-        elif amt is None:                                    # "see statement" with no amount
-            mine = [x for x in plines if x.get("under") == i]
-            missing = not under.get(i) and not mine
+        elif l.get("amt") is None:                            # "see statement": its lines come from the tab
+            mine = under.get(line_key(l), [])
+            missing = not mine
             add(dict(id=i, kind="stmt", box=box, code=code, desc=k1_codes.box_name(box) or f"Box {box}",
-                     problem="Missing amount - see statement" if missing else "", block=missing, missing=missing,
-                     pick=code if k1_codes.known(box, code) else ""))
-            for s in under.get(i, []):
-                interp_row(*s)
-            for x in mine:
-                added_row(x, True)
+                     problem=STMT_MISSING if missing else "", block=missing, missing=missing))
+            for a in mine:
+                added_row(*a, "from statement")
         else:
-            corr = str(pcorr.get(i) or "")
-            cv = _num(corr)
-            changed = cv is not None and abs(cv - amt) > 0.005
+            amt = l["amt"]
+            eff = (now.get(l.get("lid")) or l)["amt"]
+            changed = abs(eff - amt) > 0.005
             p, b = line_problem(box, code, amt)
-            add(dict(id=i, kind="line", box=box, code=code, desc=desc(box, code), amt=amt, corr=corr, changed=changed,
-                     eff=cv if changed else amt, problem=p, block=b, valid=k1_codes.valid_in_ut(box, code),
+            add(dict(id=i, kind="line", box=box, code=code, desc=desc(box, code), amt=amt, corr=f"{eff:.2f}" if changed else "",
+                     changed=changed, eff=eff, problem=p, block=b, valid=k1_codes.valid_in_ut(box, code),
                      note=f"corrected (read {amt:.2f})" if changed else ""))
-    for s in loose:
-        interp_row(*s)
-    for x in plines:
-        if x.get("under") not in stmt_ids:
-            added_row(x, False)
+    for a in loose:
+        added_row(*a, "from statement")
+    for a in free:
+        added_row(*a, "added line")
     return rows
 
 
-def build(run: dict, people_default: dict | None = None, fids: list | None = None, client: str = "") -> dict:
+def build(run: dict, people_default: dict | None = None, fids: list | None = None, client: str = "",
+          tab: dict | None = None) -> dict:
     """Everything the K-1 UT page shows (Form 1065 K-1s, by document: numbered names first in number order, then A-Z; K-1s in
-    one PDF by page), with Bot / By hand (ut_entry.py) and the by-hand list."""
+    one PDF by page), with Bot / By hand (ut_entry.py) and the by-hand list.
+    tab = what the K-1 tab of the Document inventory holds for this client (brief K-1s as documents, step 3 - K-1 UT shows
+    the tab's numbers, read-only): {"edits": {page: the tab's corrections}, "cols": {page: column id}, "verified": {column
+    ids ticked Verified}}. None = no corrections (the K-1s as read)."""
+    from core.k1tab import corrected
     st = run.get("state") or {}
+    tab = tab or {}
+    edits, cols, verified = tab.get("edits") or {}, tab.get("cols") or {}, set(tab.get("verified") or ())
     people = {**{"tp": "", "sp": ""}, **{k: _last4(v) for k, v in (people_default or {}).items()},
               **{k: _last4(v) for k, v in (st.get("people") or {}).items() if k in ("tp", "sp")}}
-    marks = find_copies(run.get("k1s") or [], st.get("dup"))
+    choice = {str(p): e["dup"] for p, e in edits.items() if (e or {}).get("dup") in ("count", "skip")}
+    all_ks = tab.get("k1s") if tab.get("k1s") is not None else (run.get("k1s") or [])   # the K-1 tab's list: read + typed
+    marks = find_copies([corrected(k, edits.get(k["page"]) or {}) for k in all_ks], choice)   # copies: corrected, Count / Don't count
     files = run.get("files") or []
     where = lambda p: f"PDF page {p % 1000}" + (f" of {files[p // 1000][1]}" if len(files) > 1 and p // 1000 < len(files) else "")
     marks = {p: dict(m, of_label=", ".join(where(o) for o in m["of"])) for p, m in marks.items()}
     fname = lambda k: files[k["page"] // 1000][1] if k["page"] // 1000 < len(files) else ""
-    ks = sorted([k for k in run.get("k1s") or [] if k.get("form") in FORMS], key=lambda k: (natural_key(fname(k)), k["page"]))
-    interp = run.get("manual") or manual_of(st)
+    ks = sorted([k for k in all_ks if k.get("form") in FORMS],
+                key=lambda k: (bool(k.get("typed")), natural_key(fname(k)), k["page"]))      # typed K-1s after the read ones
     out = []
     for n, k in enumerate(ks):
         fi = k["page"] // 1000
         m = marks.get(k["page"])
         p = _partner(k, people)
-        rows = ut_entry.decide(_rows(k, st, interp.get(str(k["page"])) or []))
+        e = edits.get(k["page"]) or edits.get(str(k["page"])) or {}
+        rows = ut_entry.decide(_rows_tab(k, corrected(k, e), e, st))
         problems = []
         if m and m["kind"] == "copy":
             status = ["off", "Copy — not counted"]
@@ -510,35 +501,42 @@ def build(run: dict, people_default: dict | None = None, fids: list | None = Non
                 status = ["todo", "Statement to finish"]
             else:
                 status = ["ready", "Ready"]
-        out.append(dict(n=n + 1, page=k["page"], pdf_page=k["page"] % 1000, file=files[fi][1] if fi < len(files) else "",
-                        doc_id=f"{(fids or [])[fi] if fi < len(fids or []) else ''}#{k['page'] % 1000}",
+        col = cols.get(k["page"]) or cols.get(str(k["page"])) or ""
+        typed = bool(k.get("typed"))                         # typed by hand: no file, no page
+        out.append(dict(n=n + 1, page=k["page"], pdf_page=None if typed else k["page"] % 1000,
+                        file="Typed by hand (no file)" if typed else files[fi][1] if fi < len(files) else "",
+                        col=col, verified=bool(col and col in verified), typed=typed,
+                        doc_id=k["mid"] + "#1" if typed else f"{(fids or [])[fi] if fi < len(fids or []) else ''}#{k['page'] % 1000}",
                         name=k.get("name") or "", ein=k.get("ein") or "", E=k.get("E") or "", year=k.get("year"),
                         amended=bool(k.get("amended")), final=bool(k.get("final")), partner=p, dup=m, status=status,
                         problems=problems, rows=rows, ready=status[0] == "ready",
                         nlines=sum(1 for r in rows if r["kind"] in ("line", "check", "interp", "add")),
                         nred=sum(1 for r in rows if r["problem"])))
     count = lambda s: sum(1 for k in out if k["status"][0] == s)
+    live = [k for k in out if k["status"][0] != "off"]
     d = dict(client=client, people=people, k1s=out, n=len(out), ready=count("ready"), todo=count("todo"), prob=count("no"),
-             off=count("off"), n1120=sum(1 for k in run.get("k1s") or [] if k.get("form") == "1120-S"),
-             codes=k1_codes.codes_by_box(), ut_entry=ut_entry.on())
+             off=count("off"), n1120=sum(1 for k in all_ks if k.get("form") == "1120-S"),
+             codes=k1_codes.codes_by_box(), ut_entry=ut_entry.on(),
+             # still to verify: K-1s not ticked Verified in the K-1 tab, lines not checked for UltraTax here
+             unverified=sum(1 for k in live if not k["verified"]),
+             unchecked=sum(1 for k in live for r in k["rows"] if r["kind"] != "stmt" and not r["tick"]))
     d["hand"] = ut_entry.hand_items(d)
     for it in d["hand"]:
         it["tick"] = bool((st.get("pticks") or {}).get(it["id"]))
     return d
 
 
+EDITABLE = ("pticks", "people")                     # what K-1 UT still changes (step 3): numbers are changed in the K-1 tab
+
+
 def save(run: dict, d: dict) -> None:
-    """A change on the K-1 Prep page: {"pcorr": {id: amount | ""}, "pticks": {id: bool}, "dup": {page: "count" | "skip" | ""},
-    "people": {"tp": ..., "sp": ...}, "pline": {"op": "add" | "set" | "del", ...}} - only the entries sent are changed;
-    {} changes nothing (the Save button: the K-1 work file is written again)."""
+    """A change on the K-1 UT page: {"pticks": {id: bool}, "people": {"tp": ..., "sp": ...}} - only the entries sent are
+    changed; {} changes nothing (the Save button: the K-1 work file is written again). Since step 3 (2026-12-01) amounts,
+    added lines and Count / Don't count are changed in the K-1 tab only: "pcorr", "pline" and "dup" sent here are ignored."""
     st = run.get("state")
     if not isinstance(st, dict):
         st = run["state"] = {}
-    if isinstance(d.get("pline"), dict):
-        _pline(st, d["pline"])
-    for key in PREP_KEYS:
-        if key == "plines":
-            continue
+    for key in EDITABLE:
         ch = d.get(key)
         if not isinstance(ch, dict):
             continue
@@ -550,48 +548,11 @@ def save(run: dict, d: dict) -> None:
                     continue
                 cur[k] = v                                   # "" = typed empty (e.g. no spouse): kept, it overrides the default
                 continue
-            if key == "pcorr":
-                v = str(v or "").strip()
-            elif key == "dup":
-                v = v if v in ("count", "skip") else ""
             if v:
                 cur[str(k)] = v
             else:
                 cur.pop(str(k), None)
         st[key] = cur
-
-
-def _pline(st: dict, op: dict) -> None:
-    """add {"page", "under" (a "see statement" line id, or "" = free line), "box", "code"} / set {"page", "n", "box" | "code" |
-    "amt"} / del {"page", "n"} - one line added on K-1 Prep."""
-    pls = plines_of(st)
-    page = str(op.get("page") or "")
-    if not page:
-        return
-    lst = pls.get(page) or []
-    if op.get("op") == "add":
-        n = max([x.get("n") or 0 for x in lst] or [0]) + 1
-        lst.append(dict(n=n, under=str(op.get("under") or ""), box=norm_box(op.get("box")), code=norm_code(op.get("code")), amt=""))
-    else:
-        hit = next((x for x in lst if str(x.get("n")) == str(op.get("n"))), None)
-        if hit is None:
-            return
-        if op.get("op") == "del":
-            lst.remove(hit)
-            (st.get("pticks") or {}).pop(f"{page}|+|{hit.get('n')}", None)
-        elif op.get("op") == "set":
-            if "box" in op:
-                hit["box"] = norm_box(op["box"])
-            if "code" in op:
-                hit["code"] = norm_code(op["code"])
-            if "amt" in op:
-                t = str(op["amt"] or "").strip()
-                hit["amt"] = _amt_text(t) if _num(t) is not None else t
-    if lst:
-        pls[page] = lst
-    else:
-        pls.pop(page, None)
-    st["plines"] = pls
 
 
 def keep_prep_keys(old: dict | None, new: dict) -> dict:

@@ -127,3 +127,21 @@ def test_digital_assets_misaligned_print():
             row((58, "$"), (106, "0"), (158, "513"))]
     got = [(e["amount"], e["cat"], e["box"], e["label"]) for e in _digital_assets(head, body, "Digital Assets Transactions", 20)]
     assert got == [(648.0, "st", "H", "DIGITAL ASSETS"), (-140.0, "st", "I", "DIGITAL ASSETS"), (5.0, "lt", "L", "DIGITAL ASSETS")]
+
+
+def test_k1_current_income_screen_read_box_by_box(run):
+    """The UT print's K1-2 screens (K-1 Current Income) are read box by box by the K-1 entry check's reader, each box in the
+    category of the 1040's K-1 line (2026-11-25): a K-1's interest of 1 / 2 (box 5) is matched, not "not entered"."""
+    from core import runcheck
+    from core.utscreens import doc_verify
+    import core.formview as fv
+    if not run["_ut"]:
+        pytest.skip("no UT print")
+    runcheck.load_ut(run, run["_ut"])
+    k12 = [e for e in run["ut_scr"]["entries"] if e["screen"] == "K1-2"]
+    assert {(e["cat"], e["amount"]) for e in k12} >= {("interest", 1.0), ("interest", 2.0), ("k1", -24634.0)}
+    inc, _ = runcheck.summaries(run)
+    ut = doc_verify(inc, fv.effective_docs(run), run["ut_scr"], run.get("sche"), run.get("schc"))
+    k1 = [l for l in ut["lines"] if str(l.get("file", "")).startswith("k1v:") and l["group"] == "Interest"]
+    assert k1 and all(l["entry"] == "ok" and "K1-2" in l["ut_ref"] for l in k1)
+    assert not any(b.get("screen") == "K1-2" for b in ut["back"])               # nothing left under "no document"

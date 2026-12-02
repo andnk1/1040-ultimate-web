@@ -189,7 +189,8 @@ def test_list_tabs_and_others():
                   parsed=dict(status="none", amounts={}, checks=["1099-R amounts not found"]))
     r = dict(inv=dict(docs=[g, r_none]))
     tabs = {t["key"]: t for t in fv.tabs(r, [])}
-    assert list(tabs) == ["1099g", "1099r"]      # only the client's types - no empty W2 / 1099-B ... tabs (Lady, 2026-11-24)
+    assert set(tabs) == {f for f, _ in fv.TABS} | {"k1065", "k1120s"}
+    assert tabs["w2"]["cols"] == [] and tabs["w2"]["n"] == 0     # every tab always, empty or not (Lady, 2026-12-02)
     assert tabs["1099g"]["defn"] is None and tabs["1099g"]["n"] == 1 and "no reader" in tabs["1099g"]["others"][0]["why"]
     assert tabs["1099r"]["cols"] == [] and tabs["1099r"]["others"][0]["why"].startswith("Not read by the program")
 
@@ -233,9 +234,10 @@ def test_sample_tabs(run):
     assert tabs["composite"]["n"] == 5 and tabs["composite"]["defn"] == "1099"
     assert tabs["1099r"]["n"] == 1 and tabs["1099sa"]["n"] == 1
     assert not any(t.get("soon") for t in fvd["tabs"])
-    # a tab only for a type the client has a document of; W2 first, then alphabetical
-    have = {d.get("family") for d in run["inv"]["docs"] if d.get("route") != "skipped"}
-    assert {t["form"] for t in fvd["tabs"]} == have & {f for f, _ in fv.TABS}
+    # every form type's tab, always (Lady, 2026-12-02); W2 first, then alphabetical
+    assert {t["form"] for t in fvd["tabs"] if t["defn"] != "k1"} == {f for f, _ in fv.TABS}
+    assert [t["form"] for t in fvd["tabs"] if t["defn"] == "k1"] == ["k1065", "k1120s"]   # Sample has 3 K-1 1065s, no 1120-S
+    assert next(t for t in fvd["tabs"] if t["form"] == "1099int")["n"] == 0
     assert fvd["tabs"][0]["form"] == "w2"
     labels = [t["label"] for t in fvd["tabs"][1:] if "_" not in t["label"]]
     assert labels == sorted(labels, key=str.lower)

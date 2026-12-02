@@ -15,7 +15,7 @@ A page is done when it gives the same results as the archive on the sample clien
 | 2 · Verify return | `verify.html` + 4 addresses | **Built** (step 4, part 1 - 2026-11-24): the page as the archive's; the K-1 section next |
 | 3 · AI Doc Review | `ai_requests.html` + 4 addresses, API key in `.env` | not yet — waits for the key decision |
 | 4 · AI Return Review, 5 · AI Advisory | placeholder pages | **Built** (step A) — same pages |
-| 6 · K-1s (was K-1 Verification) | `k1v\home.html` (new browser tab) | **Built** (step 5); since 2026-11-21 its own tab, driven by the app tab |
+| 6 · K-1s (was K-1 Verification) | `k1v\home.html` (new browser tab) | **Removed 2026-12-01** (brief K-1s as documents, step 5): the K-1s are documents - their tabs in the Document inventory and the Summary's K-1 section |
 | 7 · K-1 Verification (was the K-1 Interpreter) + K-1 entry check | `k1v\report.html`, `k1v\verify.html` | **Built** (step 5); the entry check moves to Verify return (2026-11-21) |
 | 8 · K-1 UT | `k1v\prep.html` + CSV / Excel / PDF | **Built** (step 5) — the PDF is a print page |
 | Mask page | `mask.html` | **not converted** — a separate app |
@@ -105,7 +105,7 @@ summary ticks; (h) Income and Deduction Summary (Excel); (i) K-1 box Remove.
 ### 4 · AI Return Review, 5 · AI Advisory
 - **Changes / loses:** nothing — placeholder pages. **Proven by:** the same page text. (Can go with step A.)
 
-### 6 · K-1s (the K-1 run page; called K-1 Verification until 2026-11-21)
+### 6 · K-1s (the K-1 run page; called K-1 Verification until 2026-11-21) - removed 2026-12-01 (brief K-1s as documents, step 5)
 - **Changes:** built 2026-11-18 inside the app (question 3). Since 2026-11-21 (brief `design\brief_2026-11-21_k1_tab.md`):
   - It opens in **its own browser tab** (*Open K-1 Tab* on the Summary), driven by the app tab. `web\k1tab.html` has no
     Python: the app tab's worker draws every page in it and does every save (one Python, one set of documents).
@@ -178,6 +178,21 @@ summary ticks; (h) Income and Deduction Summary (Excel); (i) K-1 box Remove.
   correction (`tools\parity\scenario.py` `edits`) moved to a line still typed there (a crypto report's row, a Schedule C / E
   box result or a not-read row), and the archive reference was made again with it.
 - 2026-11-24 — the Document inventory shows only the form tabs the client has (the archive check doesn't compare tabs).
+- 2026-11-24 — brief_2026-11-24_k1_documents, step 2: the Income Summary's K-1 lines come from the K-1 1065 tab on every
+  drawing. No "Add to Income Summary" (K-1 Verification's button gone), no "changed since added", no **Remove** in the K-1
+  box; corrections typed on K-1 Verification (statement amounts, totals tab) or K-1 UT no longer reach the Summary (the K-1
+  tab's do). The archive check no longer clicks Remove (`tests\harness.py`, `tools\parity\make_reference.py`) and compares
+  only the package of the K-1 pages' Add, not the income summary after it (`scenario.py` `k1_pages`); the reference was made
+  again with that. With no corrections the Summary's K-1 lines = what Add made on both sample clients (checked).
+- 2026-11-25 — Verify return reads the UT print's K1-2 (K-1 Current Income) screens box by box, each box in the category of
+  the 1040's K-1 line (the archive read them like any screen, so a K-1's interest of 1 was "not entered"). The archive check
+  gives the lines matched to a K1-2 entry today's result and compares the rest (`tests\harness.py` `apply_k12_*`).
+- 2026-12-01 — brief_2026-11-24_k1_documents, step 3: K-1 UT is read-only for numbers; its amounts, added lines and Count /
+  Don't count come from the K-1 1065 tab (and so does the K-1 entry check). In the archive check the scenario's corrected
+  amount (777) and statement amount (13W 75) are made in the K-1 tab in this app (`tools\parity\scenario.py` `k1tab`), the
+  same values; K-1 UT's page data, the run state's `pcorr` and the old "Add" package (which carried K-1 UT's corrections) are
+  left out of the comparison (`tests\harness.py` `apply_k1ut_step3`). The exports - the UT data entry CSV, the by-hand list,
+  the entry check and its Excel - are compared and are the same on both sample clients.
 - 2026-11-17 — each summary row carries the page its amount was read on (`src_path` / `src_page`, the name's link) — new,
   the archive has no such field: the check leaves those two fields out (`tools\parity\scenario.py` `normalize`).
 

@@ -60,7 +60,7 @@ two PDF engines page by page.
 | 1099 composite / 1099-INT / DIV / B / MISC / OID — Schwab, Fidelity / National Financial, M1, Robinhood, Apex-style | INT 1+3, OID; DIV 1a (1b noted), 2a → LT; 1099-B Total short-/long-term gain (or the reported / not-reported rows); §1256 aggregate split 60/40; MISC 3 + 8 → Other income, MISC 2 → Rental & royalties | Interest, Dividends, LT, ST, Other, Rental |
 | Schedule D (Form 1040) on its own — a crypto report (Koinly or any other program), recognized from the form | read like a 1099-B: one row per Form 8949 box from lines 1a / 1b, 2, 3 (ST) and 8a / 8b, 9, 10 (LT) — proceeds, cost, adjustments, gain in the comment; lines 4–6, 11–14 and the totals 7 / 15 are left out (other documents carry them) | ST, LT |
 | Schedule 1 (Form 1040) on its own | only line 8v (digital assets received as ordinary income) and line 8z (other income, the type listed in the comment) — one row each | Other income |
-| K-1 (1065) | in the K-1 section only (K-1 box → **Open K-1 Tab**: the **K-1s** page in its own browser tab, driven by the app tab — tabs K-1 1065 / K-1 1120-S, each with its K-1 PDFs, **K-1 Verification** and **K-1 UT**; pop-ups blocked → inside the app): 5 interest, 6a dividends, 8 ST, 9a+10 LT, 2+3+7 rental, 1+GP+11 ordinary. Nothing reaches the income summary until **Add to Income Summary** on the K-1 page (adding again replaces it; **Remove** in the K-1 box takes the lines off). The K-1 page's work is kept in `1040 Ultimate K-1 WIP … .json` next to the WIP file. A copy of the same K-1 (same partnership EIN, same box E, same year, same amounts) counts once; with different amounts it asks Count / Don't count. **K-1 UT** (third button on the K-1 page; spec `design\k1_prep.md`): K-1s in file-name order, box E matched to taxpayer / spouse (last 4), Part II items, a corrected amount per box, lines added under a "see statement" line or with "+ Add line" (shown on K-1 Verification too), red problems, **Bot / By hand** per line (orange reason; rules in `core\k1v\ut_entry.py`), the **To enter by hand in UltraTax** list (Excel, or a page to print / save as PDF), and **Export for UT data entry** — the CSV the separate UT Data Entry app types into UltraTax (`bot` rows only) | per K-1 rows |
+| K-1 (1065) | read by the K-1 section; since 2026-12-01 the K-1s are documents - no K-1s page: their tabs in the Document inventory (**K-1 1065** / **K-1 1120-S**) and the Summary's **K-1 section** (one line per K-1, **K-1 UT** and **K-1 Detail**, which open in a browser tab of their own, driven by the app tab; pop-ups blocked → inside the app): 5 interest, 6a dividends, 8 ST, 9a+10 LT, 2+3+7 rental, 1+GP+11 ordinary. Since 2026-11-24 the K-1 lines reach the income summary from the **K-1 1065 tab** of the Document inventory, automatically, with that tab's corrections (no Add to Income Summary, no Remove); on the Summary they are locked ("change the amount on the K-1 1065 tab", with a link to the K-1's column). The K-1 pages' work is kept inside the work in progress (since 2026-12-01; an older `1040 Ultimate K-1 WIP … .json` is read once and its corrections, statement amounts, 11 S / 11 ZZ and Count choices move into the K-1 tab). A copy of the same K-1 (same partnership EIN, same box E, same year, same amounts) counts once; with different amounts it asks Count / Don't count. **K-1 UT** (spec `design\k1_prep.md`): K-1s in file-name order, box E matched to taxpayer / spouse (last 4), Part II items, every amount read-only (since 2026-12-01 the amounts, the added lines and Count / Don't count come from the K-1 1065 tab - "Change in the K-1 tab" links to the K-1's column), red problems, **Bot / By hand** per line (orange reason; rules in `core\k1v\ut_entry.py`), the **To enter by hand in UltraTax** list (Excel, or a page to print / save as PDF), and **Export for UT data entry** — the CSV the separate UT Data Entry app types into UltraTax (`bot` rows only) | per K-1 rows |
 | 1099-MISC (IRS layout, e.g. Coinbase) | amounts by position in the box: 1 rents + 2 royalties → Rental, 3 + 8 → Other, 4 withholding | Rental, Other |
 | 1099-NEC (IRS layout) | 1a / 1 → Schedule C (memo); 1b cash tips, 1d overtime, 3 golden parachute → Other with the box named; 4 withholding | Sch C, Other |
 | 1099-INT (any layout, e.g. bank substitute forms) | label and amount on the same row: 1 (+3) interest, 2 penalty, 4 withholding, 6 foreign tax, 8 tax-exempt, bond premium → notes | Interest |
@@ -104,10 +104,10 @@ The section starts closed (arrow), like every section with an arrow.
 
 
 ## Form tabs (inside the Document inventory)
-Tabs under the Document inventory header, all the same size: **Summary** (the table above, always), then one tab per form type
-the client has a document of (2026-11-24): **W2** first, then the others alphabetically (1095-A, 1098-E, 1098-M, 1098-T, 1099-B,
-1099-Comp, 1099-DA, 1099-DIV, 1099-G, 1099-INT, 1099-K, 1099-MISC, 1099-NEC, 1099-OID, 1099-R, 1099-SA, 5498, SSA-1099). A document
-added later gets its tab when the page is drawn again. "(2)" after a name = how many forms. Every form type the program reads has its form view (2026-11-23);
+Tabs under the Document inventory header, all the same size: **Summary** (the table above, always), then every form type's tab,
+always - with or without documents (2026-12-02): **W2** first, then the others alphabetically (1095-A, 1098-E, 1098-M, 1098-T, 1099-B,
+1099-Comp, 1099-DA, 1099-DIV, 1099-G, 1099-INT, 1099-K, 1099-MISC, 1099-NEC, 1099-OID, 1099-R, 1099-SA, 5498, SSA-1099). Every tab shows its dark
+header band, empty or not; the **+** in the band (the first empty column) adds a document typed by hand. "(2)" after a name = how many forms. Every form type the program reads has its form view (2026-11-23);
 1099-G, 1099-K and 5498 have no reader yet — their tabs list the documents (the name opens the document). Under every table, the
 documents of that type with no column (not read, excluded) are listed the same way.
 - **Every tab**: 8 columns + Total (forms 9–16 on the next tab: W2_2 …). Under the header, two lines in every column: **SSN / Name**
@@ -133,6 +133,24 @@ documents of that type with no column (not read, excluded) are listed the same w
   §1256 box 11, federal withholding. Totals only, no transactions. A term with box groups: its five totals are the boxes' sums
   (correct the boxes). Boxes that don't add up to the printed term totals: a note in the document's comment on the income summary.
 - A correction gives the same summary as if the program had read that value: the reader's own result is worked out again with it.
+- **Typed by hand** (2026-12-02, `core/manual.py`): the **+** in a form tab's band adds a column at once; its issuer, EIN,
+  recipient name and SSN last 4 are typed at the top of the column and every box of the form is open below; "Manual · no file"
+  in the Document inventory; × on its column removes it. Its amounts go to the Summary, the UT export and Verify return like a read document's.
+  A read document of the same form and payer offers **Replace the typed one**; same payer + same amount = "Possible duplicate".
+  Not for 1099-DA. A typed K-1 (the + on the K-1 tabs): Part II at the top, box lines with Add a line; it shows on K-1 UT and
+  K-1 Detail as "Typed by hand (no file)". The K-1 tab owns the list of K-1s (read + typed - `core/k1tab.py` `all_k1s`).
+- **Export for UT data entry** (under the table, every tab with a reader except the K-1 tabs): every form of that type, with the
+  corrections, as the CSV the UT Data Entry app reads (the K-1 UT export's format, `design/ut_export_format.md`, "Other forms").
+  `core/formexport.py`.
+- **K-1 1065 / K-1 1120-S** (2026-11-24, brief `design\brief_2026-11-24_k1_documents.md`): one column per K-1 (several K-1s in
+  one PDF = one column each), headed by the partnership name; Part II items, every box line in box order with its code and
+  description, "See statement" lines with the printed code and an amount box under them (the line is made when the box is
+  left; then **+** for another amount with the same code; no code printed = use Add a line), an **Add a line** row (box / code + amount) at the end, × on every added line, the 11 S term, the
+  decisions (count / don't count a second K-1 of the same partnership, 11 ZZ to Schedule E), a **Verified** tick on top of each
+  K-1 (the column turns light green). Buttons under the table: **K-1 UT** and **K-1 Detail** (was K-1 Verification; in the K-1
+  browser tab). The tab feeds the
+  Income Summary's K-1 lines, automatically (step 2), K-1 UT's numbers (step 3, read-only there) and K-1 Detail's (step 4:
+  information only - "the Income Summary is the official total"; no statement amounts, 11 S / 11 ZZ or Count boxes there).
 
 ## Income and Deduction Summary — Prior Year · per document · corrected amount
 One box (always open): the income table, then the deduction table. Every other section has an arrow and starts closed.
@@ -157,7 +175,9 @@ One box (always open): the income table, then the deduction table. Every other s
   the inventory note — both places update).
 - Every row has a comment box. The corrected amount is official data: the totals, the UT summary, screen 2, the Excel file and the
   AI report use it; the Excel file and the AI report also show per document.
-- **+** next to a category total adds a line (kept for the run; lost when the program restarts).
+- **+** next to a category total adds a line (kept with the work in progress); the **×** right of its name removes it. A new line
+  shows: for a W-2, 1099 or K-1, add it on the form's tab instead (only the amount and withholding are checked here, and a + line
+  is not in the UT export).
 
 ## Screens
 1 · Summary → 2 · Verify return → 3 · AI Doc Review → 4 · AI Return Review → 5 · AI Advisory (the three AI pages say what they will do — nothing behind them yet; the Mask page is no longer a step tab). Ticks (✓) sit just left of each table; buttons in the boxes are mint with green bold text, the bottom bar teal (white text). Design rules: `design/DESIGN_RULES.md`.
@@ -171,7 +191,7 @@ UT calculates those):
    entry: W-2 box 1 / box 2 (W2 screen, one per unit); 1099-INT / DIV / B (B&D screen and its statement page: interest,
    ordinary / qualified dividends, capital gain distributions, foreign tax, Form 8949 proceeds / cost / adjustment / gain by
    term; Digital Assets Transactions: the gain / (loss) from the AMT Gain -Loss column and the term, because UT prints that
-   section one column off); Schedule E lines vs the Rent screens; Schedule C lines vs the C screen (label-based — confirm on a real print; a
+   section one column off); K-1 lines vs the K1-2 screen (Current Income), box by box per K-1 unit; Schedule E lines vs the Rent screens; Schedule C lines vs the C screen (label-based — confirm on a real print; a
    business with the total only is a note, not checked); 1095-A / 1098-T; inventory and added lines.
    Within ±$1 ties (UT rounds; people round either way). One document amount entered in UT in pieces, or one UT entry for
    several document lines (§1256 60% / 40%), ties when the pieces add up.
@@ -196,6 +216,14 @@ clients. Connected after the checklist was changed: only the shared list's lines
 line removes it from the master list). **Save review (Excel)** writes the checks + the checklist (ticks and notes), with the UT check
 sheet and the Documents sheet (verified ticks), into the work-in-progress folder when Chrome lets the app write there (a folder added
 with Add a folder… or chosen with Choose a folder…); otherwise the browser downloads it.
+
+## Reconciliation Summary (Excel)
+The **Reconciliation Summary** button on the Summary's bottom bar (it replaced Print Page and the Income and Deduction Summary
+Excel, 2026-11-25) writes one workbook: **Notes** (a blank form: heading block, Questions, Documents needed, Prep comments &
+notes, Reviewer comments), **Document Summary**, **Income Summary** (with the comments), **Client Info** (Karbon Summary + Client
+Summary), **Schedule C** and **Schedule E** (this year's lines, the ✓, comments), **K-1 Summary** (one column per K-1, data only).
+Saved as "Reconciliation Summary <year> - <client>.xlsx" into the client folder when the app may write there, otherwise downloaded.
+`core/recon.py`.
 
 ## Deduction summary (under the income summary)
 Same layout as the income summary (editable, + to add lines). 1098-E → Student loan interest (Prior Year: Schedule 1 line 21);
@@ -246,9 +274,19 @@ that can be stopped (`design\conversion_plan.md`). Run check shows each step in 
 
 ## Work in progress (.json)
 Everything on screen 1 is optional: prior-year return, client summary (PDF / Word), work in progress, documents (the Karbon organizer goes in with them). The UT input screens are picked on Verify return.
-- Saved automatically as `1040 Ultimate WIP <year> - <last name> <last 4 of SSN>.json` (from the 2024 return page 1; without
-  it — or with the SSN masked — the client folder's name). The Excel files use the same client name in the Karbon letter's folder (else the prior-year
-  return's folder; with neither, the summary asks you to choose a folder). The first save of a session keeps the previous file
+- **Save my work in** (screen 1): the folder the work in progress (and the K-1 work file) is saved in, after every change.
+  **Pick a folder…**, or **Add a folder…** fills it with that folder (still changeable). The folder picked last time is
+  remembered (Chrome may ask once, at Run check). The bar at the top says "Saved hh:mm — <file> in <folder>" or what went
+  wrong. No folder: Run check still works, and the Summary offers **Save as…** (one file; the K-1 work file isn't kept then).
+- **Safety copy:** while the work has no place to be saved (or a save failed) it is kept in this browser only ("Saved in this
+  browser only — Save as… to keep it with the client"); the start page offers to continue from it when the same prior-year
+  return is picked (no return: a document in common). Deleted once the work is saved in a folder or a Save as… file.
+- **Download WIP** (small link beside Save work in progress): the work as a download - a manual backup.
+- Saved automatically as `1040 Ultimate WIP <year> - <client>.json`: the client = the folder added with Add a folder…, else the
+  taxpayer on the prior-year return, else the name on the Karbon letter, else a W-2's employee, else "Client <date time>"; the
+  year = the prior-year return + 1, else the year on most documents, else last year. A file of that name that is another
+  client's: the new one gets the date and time added. In the Save my work in folder; with none, in the Karbon letter's
+  folder (else the prior-year return's folder) when the app may write there; with neither, the summary offers Save as…. The first save of a session keeps the previous file
   as `.bak`.
 - Picking the prior-year return or the client summary on screen 1 finds it and asks: **Continue where you left off / Start fresh**.
   Or browse to it in the "Work in progress" field.
@@ -258,8 +296,11 @@ Everything on screen 1 is optional: prior-year return, client summary (PDF / Wor
   its name: renaming or moving a file keeps it. A file re-saved (same text) keeps it with "matched by name — check"; a replaced
   document (same name, other content) starts clean with "This document was replaced …" on its inventory line until it is ticked
   Verified. Older WIP files are converted on load.
-- A different client's WIP with another prior-year return is refused. Files that moved are looked for (same name) under the
-  WIP folder and listed on the summary.
+- Documents picked when a WIP is opened are **added** to the WIP's saved documents (the same file twice - by fingerprint, even
+  renamed - counts once); a saved document that can't be found stays on the list as "not found", its work kept (2026-11-25).
+- A different client's WIP is refused: the prior-year return picked is compared with the one saved with the WIP by content -
+  the same file (even renamed) or the same taxpayer (name + last 4 of the SSN, a re-printed copy) opens it; another taxpayer
+  is refused with both names. Files that moved are looked for (same name) under the WIP folder and listed on the summary.
 - Without a prior-year return the tax year comes from the documents (or the UT screens); the 2024 column, carryovers,
   "received?" and forms filed stay empty, and the masking tabs start empty.
 
@@ -374,7 +415,9 @@ documents over 10 pages send only their summary pages to the AI; a tax year othe
 | `tools/parity/make_reference.py` | The archive's results (python-final) for each sample client — what the app must match |
 | `web/get_vendor.py` | Downloads Pyodide, the libraries and MuPDF.js into `web/vendor` (once; versions fixed there) |
 | `core/runcheck.py` | Run check: the first page's checks, the reading steps, the inventory rows, the summaries |
-| `core/pdfengine.py` | The one PDF door: the only place in `core/` that loads the PDF engine |
+| `core/pdfengine.py` | The one PDF door: the only place in `core/` that loads the PDF engine; keeps each page's text while a Run check lasts |
+| `core/formexport.py` | Export for UT data entry on the form tabs (W2, 1098-M, 1099s …) |
+| `core/manual.py` | Documents typed by hand (+ Add document / + Add form), duplicates and the replace offer |
 | `core/inventory.py` | Folder scan, document types, routing rules — edit `ROUTE` / `ISSUERS` here |
 | `core/parsers.py` | The document readers (W-2, 1099s, 1098, Schedule D / 1 …) |
 | `core/py_return.py` | Prior-year return: summary, forms, expected documents, carryovers, Schedule C / E |

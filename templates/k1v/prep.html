@@ -76,6 +76,15 @@ td.wcell .w.hand{color:var(--orange);background:var(--orangebg);box-shadow:inset
 .entry.hand{color:var(--orange)}
 .empty{color:#8A93A3;font-style:italic}
 .see{font-weight:600;color:var(--orange)}
+/* step 3 (2026-12-01): amounts are read-only here - they are changed in the K-1 tab of the Document inventory */
+.ro{display:inline-block;min-width:90px;text-align:right;padding:4px 8px;border-radius:5px;cursor:pointer;font-variant-numeric:tabular-nums}
+.ro:hover{outline:1px dashed var(--grey)}
+.ro.chg{background:var(--changed-bg);color:var(--changed-text)}
+.ro.user{background:var(--orangebg)}
+.tabnote{position:absolute;z-index:5;background:#fff;border:1px solid var(--grey);border-radius:6px;padding:6px 10px;font-size:.82rem;
+  box-shadow:0 2px 8px rgba(0,0,0,.12);white-space:nowrap}
+a.tablink{font-size:.78rem;font-weight:600;margin-left:10px;color:#fff;text-decoration:underline}
+.readonly{font-size:.84rem;color:#5A6478;margin:0 0 10px}
 .ssn.bad{background:var(--warn-bg);color:var(--warn);border-radius:4px;padding:1px 8px;font-weight:700}
 .status{font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.03em}
 .status.ready{color:var(--teal)}
@@ -93,9 +102,11 @@ col.gutc{width:28px} col.c-box{width:60px} col.c-code{width:70px} col.c-amt{widt
 </head>
 <body>
 <div class="wrap">
-  <p class="back"><a href="{{ k1v_base }}/?for={{ owner }}">&larr; K-1s</a></p>
+  <p class="back"><a href="/summary/{{ owner }}">&larr; 1040 Ultimate (this client)</a></p>
   <h1>K-1 UT</h1>
   <div class="banner" id="banner"></div>
+  <p class="readonly">Amounts, added lines and Count / Don't count are changed in the <b>K-1 tab</b> of the Document inventory
+    (the link on each K-1). Here: the partner, and the ✓ checked for UltraTax.</p>
 
   <div class="card">
     <div class="cardhead">Client</div>
@@ -141,6 +152,7 @@ col.gutc{width:28px} col.c-box{width:60px} col.c-code{width:70px} col.c-amt{widt
 <script>
 const BASE = {{ k1v_base|tojson }};
 const TOKEN = {{ token|tojson }};
+const OWNER = {{ (owner or "")|tojson }};                // the client's run (the K-1 tab is on its Summary)
 let DATA = {{ data|tojson }};
 
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -164,9 +176,7 @@ function tail(r){
 // count / don't count on a "check" K-1 (same partnership and partner, different amounts)
 function countBox(k){
   if (!k.dup || k.dup.kind !== "check") return "";
-  const on = k.dup.counted;
-  return `<span class="cnt"><label><input type="checkbox" class="dupc" data-page="${k.page}" data-v="count" ${k.dup.chosen && on ? "checked" : ""}> Count</label>
-    <label><input type="checkbox" class="dupc" data-page="${k.page}" data-v="skip" ${k.dup.chosen && !on ? "checked" : ""}> Don't count</label></span>`;
+  return ` <span class="cnt">${k.dup.chosen ? (k.dup.counted ? "Counted" : "Not counted") : "Count or don't count"} — chosen in the K-1 tab</span>`;
 }
 const dupNote = k => !k.dup ? "" : k.dup.kind === "copy" ? `Copy of ${esc(k.dup.of_label)} — not counted`
   : `Same partnership and partner as ${esc(k.dup.of_label)}, different amounts${k.amended ? " — Amended K-1" : ""}${k.dup.counted ? "" : " — not counted"}`;
@@ -182,28 +192,16 @@ function row(k, r){
       <td class="n" colspan="2">${r.vals.map(esc).join("<br>")}</td>${prob}</tr>`;
   if (r.kind === "stmt")
     return `<tr class="${cls}">${tick}<td class="box">${esc(r.box)}</td><td><b>${esc(r.code)}</b></td>
-      <td>${esc(r.desc)} - <span class="see">See statement</span><button class="plus" type="button" data-page="${pg}" data-under="${esc(r.id)}" data-box="${esc(r.box)}" data-code="${esc(r.pick)}" title="Add a line">+</button></td>
+      <td>${esc(r.desc)} - <span class="see">See statement</span></td>
       <td class="n">STMT</td><td></td>${prob}</tr>`;
-  if (r.kind === "interp")                                 // typed on the K-1 Interpreter: changed there
+  // amounts are read-only (step 3): a click says where to change them
+  const ro = (v, c) => `<span class="ro${c ? " " + c : ""}" data-col="${esc(k.col)}" title="Change this in the K-1 tab">${esc(fmt(v))}</span>`;
+  if (r.kind === "add")                                    // a line added in the K-1 tab (from a statement, or "Add a line")
     return `<tr class="${cls}">${tick}<td class="box">${esc(r.box)}</td><td><b>${esc(r.code)}</b></td><td>${esc(r.desc)}</td>
-      <td class="n"></td><td class="n"><input class="amt user" readonly value="${esc(fmt(r.eff))}" title="Typed on K-1 Verification"></td>${prob}</tr>`;
-  if (r.kind === "add") {
-    const ids = `data-page="${pg}" data-n="${r.n}"`;
-    const amt = `<input class="amt user pamt" ${ids} data-fid="a${esc(r.id)}" value="${esc(num(r.typed) == null || Number.isNaN(num(r.typed)) ? r.typed : fmt(num(r.typed)))}" placeholder="Amount"><button class="rm" type="button" ${ids} title="Remove this line">×</button>`;
-    if (r.fixed) {                                          // under a "see statement" line: box fixed, code from the box's list
-      const list = DATA.codes[r.box] || [];
-      const opts = (r.code && !list.some(c => c[0] === r.code) ? [[r.code, ""]] : []).concat(list);
-      const sel = `<select class="code pcode" ${ids} data-fid="k${esc(r.id)}">${r.code ? "" : `<option value="" selected></option>`}${opts.map(c =>
-        `<option value="${esc(c[0])}" ${c[0] === r.code ? "selected" : ""}>${esc(c[0])}${c[1] ? " - " + esc(c[1]) : ""}</option>`).join("")}</select>`;
-      return `<tr class="${cls}">${tick}<td class="box">${esc(r.box)}</td><td colspan="2">${sel}</td><td class="n"></td><td class="n">${amt}</td>${prob}</tr>`;
-    }
-    return `<tr class="${cls}">${tick}<td><input class="ubox" ${ids} data-fid="b${esc(r.id)}" value="${esc(r.box)}" placeholder="Box"></td>
-      <td><input class="ucode" ${ids} data-fid="k${esc(r.id)}" value="${esc(r.code)}" placeholder="Code"></td><td>${esc(r.desc)}</td>
-      <td class="n"></td><td class="n">${amt}</td>${prob}</tr>`;
-  }
-  let per = fmt(r.amt), corr = "";
+      <td class="n"></td><td class="n">${r.eff === "X" ? "Checked" : ro(r.eff, "user")}</td>${prob}</tr>`;
+  let per = ro(r.amt), corr = "";
   if (r.kind === "check") per = "Checked";
-  if (r.kind === "line") corr = `<input class="amt corr${r.changed ? " chg" : ""}" data-id="${esc(r.id)}" data-fid="c${esc(r.id)}" data-orig="${esc(fmt(r.amt))}" value="${esc(r.changed ? fmt(num(r.corr)) : fmt(r.amt))}">`;
+  if (r.kind === "line") corr = ro(r.eff, r.changed ? "chg" : "");
   return `<tr class="${cls}">${tick}<td class="box">${esc(r.box)}</td><td><b>${esc(r.code)}</b></td><td>${esc(r.desc)}</td>
     <td class="n">${per}</td><td class="n">${corr}</td>${prob}</tr>`;
 }
@@ -211,7 +209,10 @@ function row(k, r){
 function render(){
   const d = DATA, fid = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.fid : null;
   for (const w of ["tp", "sp"]) { const el = document.getElementById(w); if (document.activeElement !== el) el.value = d.people[w] || ""; }
-  document.getElementById("banner").textContent = [d.client, plural(d.n, "K-1"), `${d.ready} ready`, `${d.todo} to finish`, plural(d.prob, "problem")]
+  const still = [d.unverified ? plural(d.unverified, "K-1") + " not Verified in the K-1 tab" : "",
+                 d.unchecked ? plural(d.unchecked, "line") + " not checked for UltraTax" : ""].filter(Boolean).join(", ");
+  document.getElementById("banner").textContent = [d.client, plural(d.n, "K-1"), `${d.ready} ready`, `${d.todo} to finish`,
+    still ? "still to verify: " + still : "", plural(d.prob, "problem")]
     .filter(Boolean).join(" · ") + (d.off ? ` · ${d.off} not counted` : "") + (d.ut_entry ? ` · ${plural(d.hand.length, "item")} by hand` : "")
     + (d.n1120 ? ` · ${d.n1120} Form 1120-S not shown` : "");
   document.getElementById("k1count").textContent = plural(d.n, "K-1");
@@ -224,7 +225,8 @@ function render(){
   document.getElementById("k1cards").innerHTML = d.k1s.map((k, ki) => {
     const off = k.status[0] === "off";
     const head = `<div class="cardhead"><span class="pname">K-1 #${k.n} · ${esc(k.name || "(name not read)")}${k.ein ? `<span class="ein">EIN ${esc(k.ein)}</span>` : ""}</span>
-      <span class="sub"><span>Box E ${esc(k.E || "not read")}${k.partner.who ? " · " + esc(k.partner.who) : ""}</span><span>PDF page ${k.pdf_page}</span></span></div>`;
+      <span class="sub"><span>Box E ${esc(k.E || "not read")}${k.partner.who ? " · " + esc(k.partner.who) : ""}</span><span>${k.typed ? "Typed by hand (no file)" : "PDF page " + k.pdf_page}</span>
+      ${k.col ? `<a class="tablink" href="/summary/${esc(OWNER)}?col=${encodeURIComponent(k.col)}" title="The K-1's column in the K-1 tab of the Document inventory">${k.verified ? "Verified ✓ · " : ""}Change in the K-1 tab</a>` : ""}</span></div>`;
     const dn = k.dup ? `<div class="${k.dup.red ? "warning" : "note"}">${dupNote(k)}${countBox(k)}</div>` : "";
     if (off) return `<div class="card off" id="k1-${ki}">${head}<div class="cardbody">${dn}</div></div>`;
     return `<div class="card" id="k1-${ki}">${head}
@@ -233,8 +235,7 @@ function render(){
         <table class="tk">
           <colgroup><col class="gutc"><col class="c-box"><col class="c-code"><col><col class="c-amt"><col class="c-corr">${d.ut_entry ? `<col class="c-entry">` : ""}<col class="c-warn"></colgroup>
           <thead><tr><th class="gut"></th><th>Box</th><th>Code</th><th>Description</th><th class="n">Per document</th><th class="n">Corrected amount</th>${d.ut_entry ? "<th>Entry</th>" : ""}<th>Note</th></tr></thead>
-          <tbody>${k.rows.map(r => row(k, r)).join("")}
-            <tr class="addrow"><td class="gut"></td><td colspan="${d.ut_entry ? 7 : 6}"><button class="addline" type="button" data-page="${k.page}">+ Add line</button></td></tr></tbody>
+          <tbody>${k.rows.map(r => row(k, r)).join("")}</tbody>
         </table>
       </div>
     </div>`;
@@ -263,40 +264,22 @@ async function save(change, after){
   } catch (e) { msg.textContent = "Not saved — the K-1 run may be gone (the app was reloaded). Open the client again."; msg.className = "err"; return false; }
 }
 
-// a line just added: put the cursor in it (the amount under a "see statement" line, the box of a free line)
-function focusNew(page, free){
-  const k = DATA.k1s.find(x => x.page === page); if (!k) return;
-  const adds = k.rows.filter(r => r.kind === "add" && !r.fixed === free); if (!adds.length) return;
-  const r = adds.reduce((a, b) => (b.n > a.n ? b : a));
-  const el = document.querySelector(`[data-fid="${CSS.escape((free ? "b" : "a") + r.id)}"]`); if (el) el.focus();
-}
-
+// a click on an amount: "Change this in the K-1 tab" + a link to the K-1's column (step 3 - amounts are read-only here)
 document.addEventListener("click", e => {
-  const b = e.target.closest("button.plus, button.addline, button.rm"); if (!b) return;
-  const page = Number(b.dataset.page);
-  if (b.classList.contains("plus")) save({pline: {op: "add", page, under: b.dataset.under, box: b.dataset.box, code: b.dataset.code}}, () => focusNew(page, false));
-  else if (b.classList.contains("addline")) save({pline: {op: "add", page, under: "", box: "", code: ""}}, () => focusNew(page, true));
-  else save({pline: {op: "del", page, n: b.dataset.n}});
+  const old = document.querySelector(".tabnote"); if (old) old.remove();
+  const a = e.target.closest(".ro"); if (!a) return;
+  const n = document.createElement("div"); n.className = "tabnote";
+  n.innerHTML = a.dataset.col ? `Change this in the K-1 tab — <a href="/summary/${esc(OWNER)}?col=${encodeURIComponent(a.dataset.col)}">Open it</a>`
+                              : "Change this in the K-1 tab of the Document inventory";
+  const b = a.getBoundingClientRect();
+  n.style.left = (b.left + scrollX) + "px"; n.style.top = (b.bottom + scrollY + 4) + "px";
+  document.body.appendChild(n);
 });
 
 document.addEventListener("change", e => {
   const t = e.target;
   if (t.matches("input.vk")) { save({pticks: {[t.dataset.id]: t.checked}}); return; }
-  if (t.matches("input.dupc")) { save({dup: {[t.dataset.page]: t.checked ? t.dataset.v : ""}}); return; }
   if (t.matches("#tp, #sp")) { save({people: {[t.dataset.who]: t.value}}); return; }
-  const line = f => save({pline: Object.assign({op: "set", page: Number(t.dataset.page), n: t.dataset.n}, f)});
-  if (t.matches("input.ubox")) { line({box: t.value}); return; }
-  if (t.matches("input.ucode, select.pcode")) { line({code: t.value}); return; }
-  if (t.matches("input.pamt")) {
-    const v = num(t.value);
-    if (Number.isNaN(v)) { t.classList.add("bad"); return; }
-    line({amt: v === null ? "" : String(v)}); return;
-  }
-  if (t.matches("input.corr")) {
-    const v = num(t.value), o = num(t.dataset.orig);
-    if (Number.isNaN(v)) { t.classList.add("bad"); return; }
-    save({pcorr: {[t.dataset.id]: (v === null || v === o) ? "" : String(v)}});
-  }
 });
 
 document.getElementById("savebtn").addEventListener("click", async () => {

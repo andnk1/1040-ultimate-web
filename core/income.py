@@ -134,7 +134,7 @@ def build_income_summary(py_income: dict, docs: list, schc: list | None, py_year
         k1_path = {d["file"]: d.get("path") for d in docs}
         for x in (k1 or {}).get("rows") or []:             # the K-1 section's package ("Add to Income Summary")
             if x.get("cat") == key:
-                rows.append(dict(doc=x["doc"], file="k1v:" + (x.get("file") or ""), cy=x.get("amt"), k1corr=x.get("corr"),
+                rows.append(dict(doc=x["doc"], file="k1v:" + (x.get("file") or ""), cy=x.get("amt"), k1corr=x.get("corr"), k1col=x.get("col") or "",
                                  note=x.get("comment") or "", status="read", excluded=False, id=x["key"],
                                  # the page where this partnership's K-1 starts (the K-1 section numbers file n's pages 1000*n + page)
                                  src_path=k1_path.get(x.get("file") or "") or "", src_page=(x.get("page") or 0) % 1000 or None))
@@ -364,7 +364,7 @@ def where_to_correct(row: dict, fam_of: dict) -> str:
     if row.get("schc") is not None or row.get("sche") is not None:
         return ""
     if str(row.get("file") or "").startswith("k1v:"):
-        return "K-1 UT (Open K-1 Tab)"
+        return "the K-1 1065 tab (Document inventory)"           # (brief 2026-11-24, step 2: the K-1 tab, not K-1 UT)
     from core.formview import FAMILIES, TABS       # (here, not at the top: formview reads the summary rows too)
     fam = fam_of.get(row.get("file"))
     label = dict(TABS).get(fam)

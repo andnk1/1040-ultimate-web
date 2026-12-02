@@ -123,3 +123,37 @@ def test_sa_copy_fills_missing_box(tmp_path):
     assert r["detail"]["gross"] == 450.49
     assert len(r["detail"]["forms"]) == 1
     assert r["detail"]["forms"][0].get("3") == "1"
+
+
+# ---------------------------------------------------------------- 1099-R: box number printed apart (pending list 2026-11-21)
+def test_1099r_box_number_apart_from_its_name(tmp_path):
+    """A 401(k) plan's 1099-R: 3 copies side by side on one page, each box number written as separate text just left of its
+    name (drawn last, so the PDF reader puts it in a block of its own), amounts with "$", and "IRA/SEP/" + "SIMPLE" on two
+    lines with its X under it. Before, no "1 Gross distribution" line was found and nothing was read."""
+    doc = pymupdf.open()
+    pg = doc.new_page(width=792, height=612)
+    numbers = []
+    for x in (40, 290, 540):                                   # Copy B, Copy C, Copy 2 - the same form
+        for y, name, amt in ((80, "Gross distribution", "$ 25,000.00"), (130, "Taxable amount", "$ 25,000.00"),
+                             (180, "Federal income tax withheld", "$ 5,000.00")):
+            pg.insert_text((x + 10, y), name, fontsize=6)
+            pg.insert_text((x + 12, y + 14), amt, fontsize=9)
+        pg.insert_text((x + 10, 230), "Distribution code(s)", fontsize=6)
+        pg.insert_text((x + 12, 250), "7", fontsize=9)
+        pg.insert_text((x + 100, 225), "IRA/SEP/", fontsize=6)
+        pg.insert_text((x + 100, 233), "SIMPLE", fontsize=6)
+        pg.insert_text((x + 104, 252), "X", fontsize=9)
+        numbers += [(x, 80, "1"), (x, 130, "2a"), (x, 180, "4"), (x - 4, 230, "7")]
+    for x, y, t in numbers:                                    # the box numbers, apart from their names
+        pg.insert_text((x, y), t, fontsize=7)
+    p = tmp_path / "401k.pdf"
+    doc.save(str(p))
+    doc.close()
+    words = pymupdf.open(str(p))[0].get_text("words")
+    one = next(w for w in words if w[4] == "1")
+    gross = next(w for w in words if w[4] == "Gross")
+    assert (one[5], one[6]) != (gross[5], gross[6])                # (the layout of the real file: the "1" on a line of its own)
+    r = P.parse_1099r(p)
+    assert r["amounts"] == {"ira": 25000.0}                         # read once (the 3 copies are one form), IRA box ticked
+    assert r["fit"] == 5000.0
+    assert r["detail"]["code"] == "7"

@@ -38,7 +38,7 @@ def test_which_rows_lock(run):
     rows = _rows(run)
     w2 = [x for x in rows if fam.get(x["file"]) == "w2"]
     assert w2 and all(x["lock"] == "the W2 tab (Document inventory)" for x in w2)
-    assert all(x["lock"] == "K-1 UT (Open K-1 Tab)" for x in rows if x["file"].startswith("k1v:"))
+    assert all(x["lock"] == "the K-1 1065 tab (Document inventory)" and x["k1col"] for x in rows if x["file"].startswith("k1v:"))
     assert any(x["file"].startswith("k1v:") for x in rows)
     assert all(x["lock"] for x in rows if fam.get(x["file"]) in ("composite", "1099r", "1098"))
     assert all(not x["lock"] for x in rows if fam.get(x["file"]) == "koinly" or x.get("sche") is not None)

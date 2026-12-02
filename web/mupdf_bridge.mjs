@@ -248,6 +248,24 @@ export function makeBridge(mupdf) {
     needsPass(id) { return !!doc(id).needsPassword(); },
     authenticate(id, pw) { return doc(id).authenticatePassword(pw) ? 1 : 0; },
     pageCount(id) { return doc(id).countPages(); },
+    // how many form fields have a value (a filled-in fillable PDF); 0 = not a form, or nothing filled in. The form's field
+    // list (AcroForm Fields) is looked at first, so an ordinary PDF costs nothing
+    filledFields(id) {
+      const d = doc(id).asPDF ? doc(id).asPDF() : null;
+      if (!d) return 0;
+      let fields;
+      try { fields = d.getTrailer().get("Root").get("AcroForm").get("Fields"); } catch (e) { return 0; }
+      if (!fields || !fields.isArray() || fields.length === 0) return 0;
+      let n = 0;
+      for (let i = 0; i < d.countPages(); i++) {
+        const p = d.loadPage(i);
+        for (const w of p.getWidgets()) { const v = w.getValue(); if (v && v !== "Off") n++; }
+        try { p.destroy(); } catch (e) { /* already gone */ }
+      }
+      return n;
+    },
+    // flatten: the form fields' values (and, if asked, the annotations) printed onto the pages
+    bake(id, annots, widgets) { const d = doc(id).asPDF ? doc(id).asPDF() : null; if (d) d.bake(!!annots, !!widgets); },
     meta(id, key) { try { return doc(id).getMetaData(key) || ""; } catch (e) { return ""; } },
     // one page: its size as shown, plain text and words ({w, h, text, words}) as JSON
     page(id, i) {

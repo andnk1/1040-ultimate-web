@@ -24,16 +24,16 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-from . import docid
-from .readcache import remember                          # each file is read once while the app is open (core/readcache.py)
+from . import docid, manual, pdfengine
+from .readcache import fingerprint, remember             # each file is read once while the app is open (core/readcache.py)
 from . import formview as fv_mod
+from . import k1tab
 from . import ssn as ssn_mod
 from . import wip as wip_mod
 from .carryovers import read_carryovers
 from .clientsum import read_client_summary
 from .income import CATS, DED_CATS, build_deduction_summary, build_income_summary
 from .clientsum import EXTS as CLIENTSUM_EXTS
-from .k1v import handoff as k1v_handoff
 from .k1v import runs as k1runs
 from .inventory import ROUTE_LBL, natural_key as _natural, scan_files, summary_pages_for
 from .karbon import answered, read_karbon
@@ -57,26 +57,38 @@ EMPTY_PY = dict(file="", pages=0, year=None, software="", summary=None, filing_s
                 expected=[], carryovers=[], warnings=[])
 
 
-def run(form: dict, docs: list, *, work_dir, step=_quiet, stuck_docs=(), can_write=None) -> dict:
+def run(form: dict, docs: list, *, work_dir, step=_quiet, stuck_docs=(), can_write=None, save_in: str = "",
+        client_folder: str = "") -> dict:
     """Run check, start to end, as the first page does it. form = {pyret, karbon, clientsum, utscreens, wip}: paths of the
     picked files ('' = not picked); docs = the documents to read. The run gets a new "token" (its name while the app is
     open). stuck_docs = documents the PDF reader got stuck on before Run check (left out, listed as "Not read").
     can_write(path) = whether the work in progress may be saved at that path (in the browser: only inside a folder Chrome
-    let the app edit); not given = anywhere.
+    let the app edit); not given = anywhere. save_in = the first page's "Save my work in" folder ('' = none picked):
+    the work in progress is saved there (2026-11-26). client_folder = the name of the client folder added with Add a folder…
+    ('' = none) - the first choice for the client's name in the work's file name (wip_client, 2026-12-01).
     Raises Problem when a picked file is the wrong kind - the text is shown to the preparer."""
     form = dict(form)
+    pdfengine.forget()           # the page-text memory starts empty (pending list 2026-11-23 item 2; core/pdfengine.py)
     wip_data, doc_list, moved = open_work(form, docs)
     docs_on = [d["path"] for d in doc_list if d.get("on", True) and d["path"] not in set(stuck_docs)]
     check_form(form)
-    k1w = wip_mod.load_k1(form["wip"]) if wip_data else None       # the K-1 section's own work (K-1 work file next to the WIP)
+    # the K-1 section's own work: inside the work in progress since 2026-12-01; older work: the K-1 work file next to it (once)
+    k1w = ((wip_data.get("k1w") or wip_mod.load_k1(form["wip"])) if wip_data else None)
     r = read(form, docs_on, work_dir=work_dir, doc_list=doc_list, make_k1_run=k1runs.make_run, k1w=k1w, moved=moved,
              stuck_docs=list(stuck_docs), step=step)
     r["token"] = uuid.uuid4().hex[:12]
+    r["client"] = wip_client(r, client_folder)
+    r["wip_year"] = wip_year(r)
     if r.get("k1v_token"):
         k1runs.set_owner(r["k1v_token"], r["token"])       # the K-1 run belongs to this run from the start
     if form.get("utscreens"):
         load_ut(r, form["utscreens"])
-    put_back_work(r, wip_data, form, can_write or (lambda path: True))
+    put_back_work(r, wip_data, form, can_write or (lambda path: True), save_in)
+    manual.inject(r)                                     # documents typed by hand join the run (core/manual.py)
+    k1tab.ensure_run(r, (k1w or {}).get("state"))        # typed K-1s with no K-1 PDF: an empty K-1 run for K-1 UT / K-1 Detail
+    k1tab.state_from_saved(r, k1_run(r)[1])              # the K-1 pages' saved keys -> this run's K-1 numbers
+    if wip_data:                                         # older K-1 work -> the K-1 tab, once (brief K-1s as documents, step 5)
+        r["k1_carried"] = k1tab.carry_over(r)
     return r
 
 
@@ -95,11 +107,9 @@ def open_work(form: dict, docs: list) -> tuple:
     except (OSError, ValueError) as e:
         raise Problem(f"Couldn't read the work-in-progress file: {e}") from e
     wf = wip_data.get("form") or {}
-    if form["pyret"] and wf.get("pyret") and wip_mod.file_name(form["pyret"]).lower() != wip_mod.file_name(wf["pyret"]).lower():
-        raise Problem(f"This work in progress belongs to {wip_data.get('client') or 'another client'} "
-                      f"(prior-year return {wip_mod.file_name(wf['pyret'])}) — you picked {wip_mod.file_name(form['pyret'])}. "
-                      "Clear one of them and run again.")
     folder, moved = str(Path(form["wip"]).parent), []
+    if form["pyret"] and wf.get("pyret"):
+        same_client(form["pyret"], wf["pyret"], wip_data, folder)
     for k in ("pyret", "karbon", "clientsum", "utscreens"):  # the paths saved with the work (unless picked now)
         form[k] = form.get(k) or wf.get(k, "")
         if form[k] and not Path(form[k]).is_file():
@@ -109,18 +119,101 @@ def open_work(form: dict, docs: list) -> tuple:
                 moved += notes
     if form["karbon"] and not Path(form["karbon"]).is_file():
         form["karbon"] = ""                               # saved with an older work in progress and moved: found in the documents instead
-    if not doc_list:                                      # no documents picked now: the ones saved with the work
-        doc_list = [d for d in (wip_data.get("docs") or []) if d.get("path")]
-        fixed, notes = wip_mod.relink([d["path"] for d in doc_list], folder)
-        for d, p in zip(doc_list, fixed):
-            d["path"] = p
-        moved += notes
+    # the documents saved with the work + the ones picked now (Lady, 2026-11-25: merge, don't replace). A saved document is
+    # left out only when the same file (same fingerprint) was picked again; one that can't be found stays on the list - the
+    # Summary lists it as not found - and its saved work stays.
+    saved = [dict(d) for d in (wip_data.get("docs") or []) if d.get("path")]
+    fixed, notes = wip_mod.relink([d["path"] for d in saved], folder)
+    for d, p in zip(saved, fixed):
+        d["path"] = p
+    moved += notes
+    picked = {_doc_id(d["path"]) for d in doc_list} - {""}
+    by_name = {}                                          # a saved file not found: its id from the work's own table, by name
+    for did, x in (wip_data.get("fps") or {}).items():
+        by_name.setdefault(str(x.get("file") or "").lower(), did.split("~")[0])
+    for d in saved:
+        did = _doc_id(d["path"]) or by_name.get(wip_mod.file_name(d["path"]).lower(), "")
+        if did and did in picked:
+            continue                                      # picked again (maybe renamed or moved): once
+        if any(x["path"] == d["path"] for x in doc_list):
+            continue
+        doc_list.append(d)
     return wip_data, doc_list, moved
 
 
-def put_back_work(r: dict, wip_data: dict | None, form: dict, can_write) -> None:
+def _doc_id(path) -> str:
+    """A document's fingerprint id (core/docid.py: the first 16 characters of the SHA-1 of its contents); "" = not found."""
+    try:
+        return fingerprint(path)[:16] if Path(path).is_file() else ""
+    except OSError:
+        return ""
+
+
+def return_person(path) -> dict:
+    """The taxpayer on a return's page 1: {"name": first + last, "last", "ssn4"} (blank when not read, e.g. a masked copy)."""
+    from .people import _people
+    tp = (remember("people with names", path, lambda: _people(path)) or [{}])[0]
+    first, last = (tp.get("first") or "").strip(), (tp.get("last") or "").strip()
+    ssn = re.sub(r"\D", "", tp.get("ssn") or "")
+    return dict(name=" ".join(x for x in (first, last) if x), last=last, first=first, ssn4=ssn[-4:] if len(ssn) == 9 else "")
+
+
+def return_id(path) -> dict:
+    """What the work in progress remembers of its prior-year return: its fingerprint and its taxpayer (name, last 4)."""
+    try:
+        return dict(fp=fingerprint(path), **return_person(path))
+    except Exception:  # noqa: BLE001 - a return that can't be read: nothing remembered
+        return {}
+
+
+def _same_person(a: dict, b: dict):
+    """True / False when the taxpayer can be compared (last name + first word of the first name, and the last 4 when both
+    have them); None when there is nothing to compare."""
+    norm = lambda s: re.sub(r"[^A-Z]", "", (s or "").upper())
+    have_name = norm(a.get("last")) and norm(b.get("last"))
+    have_ssn = a.get("ssn4") and b.get("ssn4")
+    if not have_name and not have_ssn:
+        return None
+    if have_ssn and a["ssn4"] != b["ssn4"]:
+        return False
+    if have_name:
+        first = lambda p: norm((p.get("first") or "").split(" ")[0])
+        return norm(a["last"]) == norm(b["last"]) and (not first(a) or not first(b) or first(a) == first(b))
+    return True
+
+
+def same_client(picked: str, saved: str, wip_data: dict, folder: str) -> None:
+    """The prior-year return picked now vs the one saved with the work (Lady, 2026-11-25: by content, not by file name).
+    The same file (same fingerprint) = OK, even renamed; another file of the same taxpayer (name + last 4) = OK (a re-printed
+    copy); another taxpayer = Problem, with both names. Work saved before 2026-11-25 has no record of its return: the saved
+    file itself is read when it can be found (by name under the work's folder), else the file names are compared (the old
+    rule)."""
+    now = return_id(picked)
+    was = wip_data.get("pyret_id") or {}
+    if not was:
+        (found,), _ = wip_mod.relink([saved], folder)
+        if Path(found).is_file():
+            was = return_id(found)
+    if was.get("fp") and was["fp"] == now.get("fp"):
+        return
+    same = _same_person(now, was) if was else None
+    if same is None and wip_mod.file_name(picked).lower() == wip_mod.file_name(saved).lower():
+        return                                            # nothing to compare: the same file name (as before)
+    if same:
+        return
+    who_was = was.get("name") or wip_data.get("client") or "another client"
+    who_now = now.get("name") or wip_mod.file_name(picked)
+    why = "" if same is False else " (the taxpayer couldn't be read on both returns to compare)"
+    raise Problem(f"This work in progress belongs to {who_was} (prior-year return {wip_mod.file_name(saved)}) — the prior-year "
+                  f"return you picked is {who_now}'s ({wip_mod.file_name(picked)}){why}. Clear one of them and run again.")
+
+
+def put_back_work(r: dict, wip_data: dict | None, form: dict, can_write, save_in: str = "") -> None:
     """After reading: the saved work on top of the fresh read (keyed by the documents' fingerprints, older files converted
-    once), and where the work will be saved (r["wip_path"]; None = nowhere yet - the Summary offers "Choose a folder…")."""
+    once), and where the work will be saved (r["wip_path"]; None = nowhere yet - the Summary offers "Save as…").
+    save_in = the first page's "Save my work in" folder: when there is one, the work is saved in it - the folder the
+    preparer sees on the first page is where the work goes (2026-11-26). Work continued from a file inside that folder keeps
+    its own file; otherwise a new file is made there. No folder: the old rule (next to the Karbon letter / prior-year return)."""
     if wip_data:
         wip_data = docid.upgrade(r, wip_data, summaries)  # keys on this run's document ids (older files converted once)
         for k in wip_mod.KEYS:
@@ -139,11 +232,18 @@ def put_back_work(r: dict, wip_data: dict | None, form: dict, can_write) -> None
         if wip_data.get("ut_path") and not form["utscreens"] and Path(wip_data["ut_path"]).is_file():
             load_ut(r, wip_data["ut_path"])
         r["wip_path"] = form["wip"] if can_write(form["wip"]) else None
+        if save_in and not _inside(form["wip"], save_in):    # continued from elsewhere: saved on in the chosen folder
+            r["wip_path"] = wip_mod.new_path(save_in, r)
         r["wip_loaded"] = wip_data.get("saved", "")
     else:
-        folder = wip_mod.default_folder(form)
+        folder = save_in or wip_mod.default_folder(form)
         path = wip_mod.new_path(folder, r) if folder else None
         r["wip_path"] = path if path and can_write(path) else None
+
+
+def _inside(path: str, folder: str) -> bool:
+    """Whether a file sits in a folder or one of its sub-folders."""
+    return Path(folder) in Path(path).parents
 
 
 def check_form(form: dict) -> None:
@@ -192,6 +292,7 @@ def load_ut(r, path) -> None:
     if tok and r.get("ut_scr"):
         # why the K-1s can't be checked against this print (e.g. no K1 screens in it) - kept for Verify return's K-1 section
         r["k1_scr_error"] = k1runs.attach_screens(tok, path) or None
+        k1tab.recheck(r, k1runs.RUNS.get(tok))           # the K-1 entry check, from the K-1 tab's K-1s
 
 
 def read(form: dict, docs_on: list, *, work_dir, doc_list=None, mode: str = "summary", make_k1_run=None, k1w=None,
@@ -278,7 +379,7 @@ def read(form: dict, docs_on: list, *, work_dir, doc_list=None, mode: str = "sum
         r["k1v_token"] = k1v_token
     if k1v_problems:
         r["stuck"] = list(r.get("stuck") or []) + [f"{m} — not read in the K-1 section" for m in k1v_problems]
-    r["client"] = client_label(form, paths)
+    r["client"] = wip_client(r)
     r["to_ai"] = default_to_ai(r)
     return r
 
@@ -338,18 +439,60 @@ def split_packages(inv, work_dir, step=_quiet):
     inv["docs"] = out
 
 
-def client_label(form, paths) -> str:
-    """Taxpayer's last name + last 4 of the SSN from the 2024 return (page 1); else the client folder's name."""
-    if form.get("pyret"):
+# ---------------------------------------------------------------- the work in progress's name (Lady, 2026-12-01)
+# "1040 Ultimate WIP <year> - <client>.json" - the file and the safety copy kept in the browser. Never blank, never a place
+# name from the tab's in-memory drive ("_files", "pyret" ...): those were what the old rule gave without a prior-year return.
+IN_MEMORY = {"", "_files", "client", "docs", "picked", "pyret", "clientsum", "wip", "upload", "save", "saveas"}
+
+
+def _clean(name: str) -> str:
+    """A name fit for a file name: no \\ / : * ? " < > |, single spaces."""
+    return re.sub(r"\s+", " ", re.sub(r'[\\/:*?"<>|]+', " ", name or "")).strip()
+
+
+def _nice(name: str) -> str:
+    """A name printed in capitals ("JANE DOE") as "Jane Doe"; any other name as it is."""
+    return name.title() if name.isupper() else name
+
+
+def wip_client(r: dict, client_folder: str = "") -> str:
+    """The client part of the work's name, the first that gives one:
+    1. the client folder added with Add a folder… (never the "Save my work in" folder: it is often one folder shared by
+       every client - Lady, 2026-12-01);
+    2. the taxpayer's name on the prior-year return (page 1);
+    3. the client's name on the Karbon letter (the name over their answers);
+    4. the person's name on the documents (a W-2's employee, box e - the 1099 readers keep no recipient name);
+    5. "Client <yyyy-mm-dd hhmm>" (the time of Run check: one name for the whole run)."""
+    folder = _clean(client_folder)
+    if folder and folder.lower() not in IN_MEMORY:
+        return folder
+    if r["form"].get("pyret"):
         try:
-            tp = (remember("people", form["pyret"], lambda: read_people(form["pyret"])) or [{}])[0]
-            last = re.sub(r"[^A-Za-z' -]", "", tp.get("last") or "").strip().title()
-            ssn = re.sub(r"\D", "", tp.get("ssn") or "")
-            if last:
-                return f"{last} {ssn[-4:]}".strip() if len(ssn) == 9 else last
-        except Exception:  # noqa: BLE001
+            name = _clean(return_person(r["form"]["pyret"]).get("name"))
+            if name:
+                return _nice(name)
+        except Exception:  # noqa: BLE001 - a return that can't be read gives no name
             pass
-    return wip_mod.client_name(form, paths)
+    whos = [_clean(q.get("who")) for q in ((r.get("karbon") or {}).get("questions") or []) if q.get("answer") and q.get("who")]
+    if whos:
+        return _nice(max(set(whos), key=whos.count))
+    for d in r["inv"]["docs"]:
+        for f in ((d.get("parsed") or {}).get("per_form") or [d.get("parsed") or {}]) if d.get("family") == "w2" else []:
+            if isinstance(f, dict) and _clean(f.get("ee")):
+                return _nice(_clean(f["ee"]))
+    return "Client " + datetime.now().strftime("%Y-%m-%d %H%M")
+
+
+def wip_year(r: dict) -> int:
+    """The year in the work's name: the prior-year return + 1, else the tax year read on most documents, else the tax season
+    now (returns filed this calendar year are for last year). Never blank. (Only the name: r["cy_year"], which the summaries
+    use, stays as it was.)"""
+    if r.get("cy_year"):
+        return int(r["cy_year"])
+    years = [d.get("year") for d in r["inv"]["docs"] if isinstance(d.get("year"), int) and d.get("family") not in ("return", "pyreturn")]
+    if years:
+        return max(set(years), key=years.count)
+    return datetime.now().year - 1
 
 
 def looks_like_1040(path) -> bool:
@@ -555,6 +698,7 @@ def form_view_data(r, inc, invrows, ded=None) -> dict:
     value}}}), and the summary lines typed over by the preparer for a document of that type (those win over the tab)."""
     order = [d["key"] for d in invrows if not d["free"]]
     cols = [c for fam in fv_mod.FAMILIES for c in fv_mod.columns(r, order, fam)]
+    cols += k1tab.columns(r, order)                           # the K-1 tabs (brief 2026-11-24, core/k1tab.py)
     fam_of = {d["file"]: d.get("family") for d in r["inv"]["docs"]}
     typed = {f: {} for f in fv_mod.FAMILIES}
     for summ in (inc, ded):
@@ -566,7 +710,12 @@ def form_view_data(r, inc, invrows, ded=None) -> dict:
     py_year = r["py"].get("year")
     cy_year = (py_year or 0) + 1 if py_year else None
     fvs = r.get("formview") or {}
-    return dict(tabs=fv_mod.tabs(r, cols), defs=fv_mod.DEFS, cols=cols, edits={f: fvs.get(f) or {} for f in fv_mod.FAMILIES},
+    k1 = dict(token=k1_run(r)[0], codes={f: k1tab.codes(f) for f in k1tab.LABELS}, order=k1tab.BOX_ORDER, checks=k1tab.CHECKS,
+              ver={c["id"]: bool((r.get("marks") or {}).get("k1ver|" + c["id"])) for c in cols if c.get("defn") == "k1"})
+    man = manual.checks(r, fv_mod.effective_docs(r), list(r.get("added") or []))
+    return dict(tabs=fv_mod.tabs(r, cols), defs=fv_mod.DEFS, cols=cols, k1=k1,
+                manual=dict(forms=[[f, lbl] for f, lbl, _ in manual.FORMS], sections=manual.SECTIONS, **man),
+                edits={f: fvs.get(f) or {} for f in list(fv_mod.FAMILIES) + list(k1tab.LABELS)},
                 typed=typed, codes=fv_mod.W2_12, year=cy_year, base=fv_mod.WAGE_BASE.get(cy_year), rate=fv_mod.SS_RATE,
                 per=fv_mod.PER_TAB, boxnames=fv_mod.BOX_NAMES, blabels=fv_mod.B_LABELS)
 
@@ -578,7 +727,7 @@ def summaries(r):
     added = list(r.get("added") or []) + inventory_added(r)
     docs = fv_mod.effective_docs(r)                     # W-2 corrections from the form view; typed income summary amounts still win
     inc = build_income_summary(r["py_inc"], docs, r["schc"], py_year, cy_year, r.get("edits"), added, sche=r.get("sche"),
-                               k1=r.get("k1"))
+                               k1=k1tab.package(r))    # from the K-1 tab, every time (brief 2026-11-24, step 2)
     ded = build_deduction_summary(r["py_inc"], docs, py_year, cy_year, r.get("edits"), added)
     return inc, ded
 
@@ -589,10 +738,12 @@ def k1_status(r, tok=None, run=None) -> dict:
     tok, run = the K-1 run of this 1040 run (core/k1v/runs.py); not given = looked up."""
     if tok is None and run is None:
         tok, run = k1_run(r)
-    pkg = r.get("k1")
-    found = bool(run and run.get("k1s")) or any(d.get("route") == "k1v" for d in r["inv"]["docs"])
-    changed = bool(pkg and run and k1v_handoff.signature(run["k1s"], run.get("state")) != pkg.get("sig"))
-    added = (pkg or {}).get("added") or ""
-    when = added[11:] if added[:10] == datetime.now().strftime("%Y-%m-%d") else added
-    return dict(token=tok, found=found, pkg=pkg, changed=changed, when=when, check=bool(run and run.get("result")),
-                files=[n for _, n in (run or {}).get("files") or []])
+    pkg = k1tab.package(r)          # the K-1 lines come from the K-1 tab on every drawing: nothing to add, nothing stale
+    found = bool(k1tab.all_k1s(r, run)) or any(d.get("route") == "k1v" for d in r["inv"]["docs"])
+    marks = r.get("marks") or {}
+    cols = [dict(id=c["id"], name=c.get("name") or c.get("file") or "K-1", form=k1tab.LABELS.get(c["form"], ""),
+                 verified=bool(marks.get("k1ver|" + c["id"]))) for c in k1tab.columns(r, [])]
+    return dict(token=tok, found=found, pkg=pkg, changed=False, when="", check=bool(run and run.get("result")),
+                files=[n for _, n in (run or {}).get("files") or []], cols=cols,
+                carried=r.get("k1_carried") or 0,            # older K-1 work moved into the K-1 tab when the work was opened
+                diff=k1tab.old_package_diff(r))              # the lines "Add to Income Summary" put there before, if different

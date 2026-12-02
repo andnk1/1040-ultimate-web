@@ -17,9 +17,8 @@ from __future__ import annotations
 import re
 from collections import OrderedDict
 
-import pdfplumber
 
-from .pdfutil import open_pdf, page_text
+from .pdfutil import open_pdf, page_text, plumber
 from .inventory import return_year
 
 AMT = re.compile(r"^\(?-?\$?[\d,]+(\.\d+)?\)?\.?$")
@@ -359,7 +358,7 @@ def read_prior_return(path, extra_passwords=None) -> dict:
     res = dict(file=str(path), pages=n, year=year, software="UltraTax CS" if ultratax else (producer or "unknown"),
                summary=None, filing_status=None, dependents=None, forms=[], expected=[], carryovers=[], warnings=[])
 
-    with pdfplumber.open(str(path), password=pw or "") as pdf:
+    with plumber(str(path), password=pw or "") as pdf:
         # summary
         two = [i for i, t in enumerate(flat) if "Two Year Comparison Report - Page" in t]
         if two:
@@ -514,7 +513,7 @@ def read_schedule_c(path, extra_passwords=None) -> list[dict]:
     with doc:
         flat = [re.sub(r"\s+", " ", page_text(doc, i)) for i in range(len(doc))]
     out = []
-    with pdfplumber.open(str(path), password=pw or "") as pdf:
+    with plumber(str(path), password=pw or "") as pdf:
         for i, t in enumerate(flat):
             if "Profit or Loss From Business" in t and "Part II" in t and "Gross receipts" in t:
                 r = _schedule_c_page(pdf.pages[i])
@@ -604,7 +603,7 @@ def read_schedule_e(path, extra_passwords=None) -> list[dict]:
     with doc:
         flat = [re.sub(r"\s+", " ", page_text(doc, i)) for i in range(len(doc))]
     out = []
-    with pdfplumber.open(str(path), password=pw or "") as pdf:
+    with plumber(str(path), password=pw or "") as pdf:
         for i, t in enumerate(flat):
             if "Supplemental Income and Loss" in t and "Rents received" in t and "Royalties received" in t:
                 for p in _schedule_e_page(pdf.pages[i]):
@@ -632,7 +631,7 @@ def read_py_income(path, py: dict | None = None, schc: list | None = None) -> di
     with doc:
         flat = [re.sub(r"\s+", " ", page_text(doc, i)) for i in range(len(doc))]
     out = {}
-    with pdfplumber.open(str(path), password=pw or "") as pdf:
+    with plumber(str(path), password=pw or "") as pdf:
         p1 = next((i for i, t in enumerate(flat) if "Individual Income Tax Return" in t and "first name" in t
                    and "Reconciliation" not in t), None)
         f1 = _form_lines(pdf.pages[p1], F1040_P1) if p1 is not None else {}

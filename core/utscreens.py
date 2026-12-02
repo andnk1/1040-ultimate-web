@@ -456,10 +456,49 @@ def _c_screen(page, pno: int) -> dict:
     return out
 
 
+# ---------------------------------------------------------------- K1-2: Schedule K-1, 1065/1120S - Current Income
+# 1065 box (code) -> the income summary category its amount goes to - the same as the 1040's K-1 lines (core/k1v/k1_summary.py
+# k1_section_rows): 5 interest, 6a dividends, 8 short-term, 9a + 10 long-term, 2 + 3 + 7 rental, 1 + guaranteed payments + box 11
+# ordinary ("k1"); 11C section 1256 (split 40 / 60 on the 1040, matched as one entry). 6b, 9b, 9c are left out: on the 1040
+# they are inside 6a / 9a (noted, not lines of their own), so they would only show up as "UT entries with no document".
+K12_CAT = {"1": "k1", "2": "rental", "3": "rental", "4a": "k1", "4b": "k1", "4c": "k1", "5": "interest", "6a": "dividends",
+           "7": "rental", "8": "st", "9a": "lt", "10": "lt", "11A": "k1", "11B": "k1", "11C": "cg1256", "11E": "k1", "11F": "k1",
+           "11O": "k1", "11R": "k1", "11ZZ": "k1"}
+
+
+def k1_current_income(path: str) -> list:
+    """The K1-2 screens (one per K-1 unit) read box by box by the K-1 entry check's own reader (core/k1v/screen_parser.py,
+    one reader for the K-1 screens) -> one entry per box with an amount, in the category the 1040's K-1 line uses - so a K-1's
+    interest is matched with the K-1 line "Interest" (before 2026-11-25 these screens were read like any screen: only amounts
+    with a comma, all as "K-1", so a K-1's interest of 1 was "not entered"). 11 S: short- / long-term by its label."""
+    from .k1v.screen_parser import parse_screens
+    from .readcache import remember
+    try:
+        scr = remember("UT K-1 screens", path, lambda: parse_screens(path))
+    except Exception:  # noqa: BLE001 - the K-1 screens can't be read: no K-1 entries (the rest of the print still is)
+        return []
+    out = []
+    for unit, u in sorted((scr.get("units") or {}).items(), key=lambda x: int(x[0]) if str(x[0]).isdigit() else 0):
+        for f in u.get("fields") or []:
+            if f.get("screen") != "K1-2" or f.get("fed") in (None, 0):
+                continue
+            code, label = f.get("code") or "", f.get("label") or ""
+            cat = K12_CAT.get(code)
+            if code == "11S":
+                cat = "st" if "short-term" in label.lower() else "lt" if "long-term" in label.lower() else None
+            if not cat:
+                continue
+            who = u.get("name") or f"Unit {unit}"
+            out.append(dict(source="screen", screen="K1-2", label=f"Unit {unit} · {who} · {code} {label}".strip(),
+                            amount=f["fed"], cat=cat, box="", page=f.get("page"), under="K1-2"))
+    return out
+
+
 def read_ut_screens(path: str) -> dict:
     """{file, pages, year, entries: [{screen, label, amount, cat, page, source}], payments, screens, memo, rents, cscreens}"""
     doc = pdfengine.open(path)
     entries, payments, screens, year, memo, rents, cscr = [], [], [], None, [], [], []
+    k12 = False                                                 # a K1-2 (K-1 Current Income) screen in the print
     code = None
     for i, page in enumerate(doc):
         lines = [l.strip() for l in page.get_text().split("\n") if l.strip()]
@@ -488,6 +527,9 @@ def read_ut_screens(path: str) -> dict:
                         if _is_amt(t) and ("," in t or "." in t) and _num(t):
                             memo.append(dict(screen=code, kind=MEMO_SCREENS[code], amount=_num(t), page=i + 1,
                                              label=" ".join(x for x in toks[:j] if not _is_amt(x)).strip()))
+                continue
+            if code == "K1-2":                                     # K-1 Current Income: box by box, after the loop
+                k12 = True
                 continue
             if code in INCOME_SCREENS or code in PAYMENT_SCREENS:
                 for r in _rows(page)[2:]:
@@ -526,6 +568,8 @@ def read_ut_screens(path: str) -> dict:
         for e in _statement(page, i + 1, title):
             if e.get("cat"):
                 entries.append(dict(e, under=code))
+    if k12:
+        entries += k1_current_income(path)
     # a screen value that is the total of a statement on the same screen is not an entry of its own
     stm = {}
     for e in entries:

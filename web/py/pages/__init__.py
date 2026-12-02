@@ -92,33 +92,45 @@ def save_work(r: dict) -> str | None:
     (the tests) only that write happens. Returns the path, or None when the run has no place to save yet."""
     from core import wip as wip_mod
     had_bak = bool(r.get("wip_bak_done"))
+    if r.get("wip_path"):                                # a folder picked to save in may have nothing in the tab yet
+        Path(r["wip_path"]).parent.mkdir(parents=True, exist_ok=True)
     path = wip_mod.save(r)
-    if not path:
-        return None
     try:
         import webhost                                   # only inside the browser (web/worker.js)
     except ImportError:
         return path
-    p = Path(path)
-    if not had_bak and p.with_suffix(".bak").is_file():  # the first save of the session kept the old file as .bak
-        webhost.save(str(p.with_suffix(".bak")), p.with_suffix(".bak").read_bytes())
-    webhost.save(str(p), p.read_bytes())
+    if path:
+        p = Path(path)
+        if not had_bak and p.with_suffix(".bak").is_file():  # the first save of the session kept the old file as .bak
+            webhost.save(str(p.with_suffix(".bak")), p.with_suffix(".bak").read_bytes())
+        webhost.save(str(p), p.read_bytes())
+    safety_copy(r, webhost, placed=bool(path))
     return path
+
+
+def safety_copy(r: dict, webhost, placed: bool) -> None:
+    """The safety copy (Lady, 2026-11-30): after every save the work goes to the page too. The page keeps it in the browser's
+    own storage when the work has no place to be saved or the save failed, and drops it once the work is saved in a real
+    place (web/index.html safetyCopy). It carries what the start page matches a later run on: the prior-year return's
+    fingerprint and the documents' ids (the first 16 characters of their fingerprints)."""
+    import json
+    from core import wip as wip_mod
+    meta = dict(label=wip_mod.label(r), placed=placed, pyret_fp=(wip_mod._pyret_id(r) or {}).get("fp", ""),
+                docs=sorted({d["did"].split("~")[0] for d in r["inv"]["docs"] if d.get("did")}))
+    webhost.safety(json.dumps(wip_mod.snapshot(r), indent=1, default=str), json.dumps(meta))
+
+
+def wip_text(r: dict) -> bytes:
+    """The work in progress as it would be saved now (Download WIP: a manual backup)."""
+    import json
+    from core import wip as wip_mod
+    return json.dumps(wip_mod.snapshot(r), indent=1, default=str).encode("utf-8")
 
 
 def save_k1_work(r: dict, files: list, state) -> str | None:
-    """The K-1 page's own work -> '1040 Ultimate K-1 WIP ….json' next to the client's work in progress (core/wip.py save_k1),
-    then into the client folder like save_work. Nothing is written while the client's work has no place to be saved."""
-    from core import wip as wip_mod
-    path = wip_mod.save_k1(r.get("wip_path"), files, state)
-    if not path:
-        return None
-    try:
-        import webhost                                   # only inside the browser (web/worker.js)
-    except ImportError:
-        return path
-    webhost.save(path, Path(path).read_bytes())
-    return path
+    """The K-1 pages' own work (K-1 UT's ticks and partner, K-1 Detail's ticks, comments, UT #): since 2026-12-01 it is part
+    of the client's one work in progress (core/wip.py k1_work) - saving the K-1 work = saving the work in progress."""
+    return save_work(r)
 
 
 def write_out(path: str) -> None:
@@ -144,7 +156,9 @@ def writable_folder(r: dict) -> str | None:
 def shown_folder(path: str) -> str:
     """Where a file is, as the preparer knows it: the client folder's name and sub-folders (not the in-memory drive)."""
     parts = Path(path).parent.parts
-    for lead in (("/", "client", "docs"), ("/", "client", "save"), ("/", "client", "picked")):
+    if parts[:3] in (("/", "client", "save"), ("/", "client", "saveas")):    # /client/save/<n>/<folder picked>/…
+        return "/".join(parts[4:]) or "the file chosen with Save as…"
+    for lead in (("/", "client", "docs"), ("/", "client", "picked")):
         if parts[:3] == lead:
             return "/".join(parts[3:]) or parts[-1]
     return str(Path(path).parent)

@@ -224,7 +224,8 @@ table.inc input.cyin[data-kind="fit"]:not(.edited){color:#9AA3B2}
 /* Schedule E box */
 #scheBox table.sct{max-width:1200px}
 #scheBox table.sce td:nth-child(n+3){width:190px}
-#scheBox input.ename{width:180px;box-sizing:border-box;padding:3px 6px;border:1px solid var(--grey);border-radius:5px;font:inherit;font-size:.82rem}
+#scheBox .ename{width:180px;box-sizing:border-box;padding:3px 6px;border:1px solid var(--grey);border-radius:5px;font:inherit;font-size:.82rem}
+#scheBox textarea.ename{resize:none;white-space:normal;line-height:1.25;display:block}   /* two lines, the text wraps (Lady, 2026-11-25) */
 #scheBox input.eday{width:78px}
 #scheBox select.etype{width:180px}
 #scheBox input.ein{width:150px}
@@ -397,3 +398,51 @@ table.v.aidocs select{font:inherit;font-size:.84rem;padding:3px 6px;border:1px s
 td.aibtn .addmore{float:left;display:flex;gap:10px;align-items:center}
 /* the page after a document's name on the Income and Deduction Summary (p.3), on the same line */
 .pgref{font-size:.72rem;margin-left:.4em;white-space:nowrap}
+/* the K-1 tabs of the Document inventory (brief 2026-11-24, static/forms.js) */
+table.fvt td.fvstmt{white-space:normal}
+table.fvt .k1see{color:#B26A00;font-weight:700;font-size:.78rem;display:block}
+table.fvt .k1miss{color:var(--bad);font-weight:700;font-size:.72rem;display:block}
+table.fvt .k1plus{margin-top:2px}
+table.fvt .k1addf{display:flex;flex-direction:column;gap:3px;margin-top:4px}
+table.fvt .k1addf select,table.fvt .k1addf input{width:100%;box-sizing:border-box;font-size:.78rem}
+table.fvt tr.fvver td.fvc{text-align:center}
+table.fvt tr.fvver td.fvc.done{background:#E3F4EC}
+table.fvt select.fvsel{width:100%;font-size:.78rem}
+.k1bar{margin:8px 0 4px}
+/* a verified / reviewed column: every cell light green, the boxes in it stay white (Lady, 2026-11-25) */
+.coltint{background:#E3F4EC !important}
+.coltint input:not([type=checkbox]),.coltint select,.coltint textarea{background:#fff}
+/* the K-1 tab's code + amount pairs: the line is made when the amount box is left */
+table.fvt .k1pair{display:flex;flex-direction:column;gap:3px;margin-top:3px}
+table.fvt .k1pair select,table.fvt .k1pair input{width:100%;box-sizing:border-box;font-size:.76rem;padding:2px 4px;border:1px solid var(--grey);border-radius:4px;background:#fff}
+table.fvt .k1seerow{display:flex;align-items:center;gap:6px}
+table.fvt .k1seerow .k1see{display:inline}
+table.fvt .k1pair .k1fixed{font-size:.74rem;font-weight:700;color:var(--teal)}
+table.fvt .k1pair .k1pick{display:none;color:var(--bad);font-size:.72rem;font-weight:700}
+table.fvt .k1pair.bad select{outline:2px solid var(--bad)}
+table.fvt .k1pair.bad .k1pick{display:block}
+table.fvt tr.k1addrow td{background:#FAFBFD}
+.plus.k1plusicon{display:inline-block;text-align:center;cursor:default}
+table.fvt .fvdel{color:var(--bad);font-weight:700}
+button.plus.rowdel{margin-left:4px;vertical-align:middle}
+/* a + line's name and its × on one line: the name takes the room, the × sits right of it (Lady, 2026-12-02) */
+span.namex{display:flex;align-items:center;gap:4px}
+span.namex input.txt.docin{flex:1;min-width:0}
+span.namex button.plus.rowdel{margin-left:0;flex:none}
+/* documents typed by hand (core/manual.py, 2026-12-02) */
+th.fvaddslot{text-align:left;vertical-align:middle}
+input.fvminfo{display:block;width:100%;box-sizing:border-box;margin:1px 0;padding:2px 4px;border:1px solid var(--grey);border-radius:4px;font:inherit;font-size:.78rem;background:#fff;color:#1F4E9A}
+.fvaddbox{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0;padding:6px 8px;border:1px solid var(--grey);border-radius:6px;background:#fff;font-size:.84rem}
+.fvaddbox input,.fvaddbox select{padding:3px 6px;border:1px solid var(--grey);border-radius:5px;font:inherit;font-size:.84rem}
+.fvaddbox .fvatitle{font-weight:600}
+th.fvdoc button.plus.fvmdel{margin-left:4px;vertical-align:middle}
+select.fvmline{max-width:100%;font-size:.78rem;padding:1px 2px}
+.fvdocname.fvmanual{color:#6b6b6b;font-style:italic}
+tr.addwarn td{padding:2px 6px 6px}
+.addwarn .warnnote{color:#8a5a00}
+/* buttons inside the boxes: one size on every page - the small one (like "Choose a folder…") (Lady, 2026-11-25) */
+.card .cardbody :is(button,a.btn):not(.plus):not(.tabbtn):not(.fvreset){padding:7px 14px;font-size:.82rem}
+table.fvt th.fvdoc.flash{outline:3px solid #E0C36A;outline-offset:-3px}
+.locktip a{margin-left:4px;font-weight:700}
+.k1bar .btn.soon{opacity:.5;cursor:default}
+a.smalllink{font-size:.78rem;color:var(--teal);margin-left:10px}

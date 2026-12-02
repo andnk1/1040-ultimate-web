@@ -93,6 +93,7 @@ DEFS = {
             dict(k="b9", box="9", label="Number of properties securing the mortgage", t="text")]),
         dict(title="Box 10 — Other", head=False, dyn="b10:", box="10", t="money", kind="label", add="Box 10 description",
              none="Box 10 — Other: none"),
+        dict(title="Box 11", head=False, rows=[dict(k="b11", box="11", label="Mortgage acquisition date", t="text", opt=True)]),
     ],
         head=dict(who="br", payer="ln", id="acct", who_miss="Borrower name not found on the 1098",
                   payer_miss="Lender name not found on the 1098", payer_lbl="Lender", id_lbl="Account"),
@@ -211,6 +212,19 @@ def _o(k, box, label, **kw):
     return dict(_m(k, box, label), opt=True, **kw)
 
 
+def _ot(k, box, label):
+    """A text box shown only when a form in the tab has it (opt) - the complete box lists (2026-12-02)."""
+    return dict(k=k, box=box, label=label, t="text", opt=True)
+
+
+def _oc(k, box, label):
+    """A check box shown only when a form in the tab has it ticked (opt)."""
+    return dict(k=k, box=box, label=label, t="check", opt=True)
+
+
+# The row lists below are each form's complete IRS box list (2026-12-02, for manual documents and the coming AI reader -
+# BUILD_NOTES "Manual documents"): the boxes the readers read, plus every other box as an opt row (shown only when a form
+# in the tab has a value there), so a read document's tab looks as before and a typed document can add any box.
 DOC_HEAD = dict(doc=True)          # no person / payer names read: the column header = the issuer (or the file name)
 
 # Form 8949 boxes (the heading of each box group on the 1099 tabs): A-C short-term / D-F long-term from a 1099-B, G-L from a
@@ -232,8 +246,13 @@ DEFS.update({
         _m("b3", "3", "Capital gain (included in box 2a)"), _m("b4", "4", "Federal income tax withheld"),
         _m("b5", "5", "Employee contributions / Designated Roth contributions or insurance premiums"),
         _t("code", "7", "Distribution code(s)"), _c("ira", "7", "IRA/SEP/SIMPLE"),
-        _o("b9b", "9b", "Total employee contributions"), _m("b14", "14", "State tax withheld"),
-        _m("b16", "16", "State distribution")])],
+        _o("b6", "6", "Net unrealized appreciation in employer's securities"), _ot("b8", "8", "Other (amount / %)"),
+        _ot("b9a", "9a", "Your percentage of total distribution"),
+        _o("b9b", "9b", "Total employee contributions"), _o("b10", "10", "Amount allocable to IRR within 5 years"),
+        _ot("b11", "11", "1st year of designated Roth contributions"), _oc("b12", "12", "FATCA filing requirement"),
+        _ot("b13", "13", "Date of payment"), _m("b14", "14", "State tax withheld"),
+        _ot("b15", "15", "State / Payer's state no."), _m("b16", "16", "State distribution"),
+        _o("b17", "17", "Local tax withheld"), _ot("b18", "18", "Name of locality"), _o("b19", "19", "Local distribution")])],
         head=DOC_HEAD, feeds=".*", summary="income summary", typed="the taxable amount"),
     "1099sa": dict(label="1099-SA", sections=[dict(title="1099-SA", head=False, rows=[
         _m("b1", "1", "Gross distribution"), _m("b2", "2", "Earnings on excess contributions"),
@@ -245,6 +264,7 @@ DEFS.update({
         _c("b2", "2", "Box 1 does not include loan origination fees and/or capitalized interest")])],
         head=DOC_HEAD, feeds=".*", summary="deduction summary", typed="student loan interest"),
     "ssa": dict(label="SSA-1099", sections=[dict(title="SSA-1099", head=False, rows=[
+        _o("b3", "3", "Benefits paid"), _o("b4", "4", "Benefits repaid"),
         _m("b5", "5", "Net benefits"), _m("b6", "6", "Voluntary federal income tax withheld")])],
         head=DOC_HEAD, feeds=".*", summary="income summary", typed="Social Security"),
     "1098t": dict(label="1098-T", sections=[dict(title="1098-T", head=False, rows=[
@@ -256,6 +276,8 @@ DEFS.update({
         _c("c8", "8", "At least half-time student"), _c("c9", "9", "Graduate student")])],
         head=DOC_HEAD, feeds=".*", summary="Document inventory note", typed=""),
     "1095a": dict(label="1095-A", sections=[dict(title="1095-A", head=False, rows=[
+        _o("enr", "33A", "Annual totals — monthly enrollment premiums"),
+        _o("slcsp", "33B", "Annual totals — second lowest cost silver plan (SLCSP) premium"),
         _m("aptc", "33C", "Annual totals — monthly advance payment of premium tax credit")])],
         head=DOC_HEAD, feeds=".*", summary="Document inventory note", typed=""),
     # every brokerage-style 1099 (composite, 1099-INT / DIV / B / OID / DA, IRS-layout MISC / NEC, bank 1099-INT): one layout,
@@ -264,27 +286,43 @@ DEFS.update({
         dict(title="1099-INT", opt=True, rows=[
             _m("int_1", "1", "Interest income"), _o("int_2", "2", "Early withdrawal penalty"),
             _m("int_3", "3", "Interest on U.S. Savings Bonds and Treasury obligations"), _o("int_5", "5", "Investment expenses"),
-            _m("int_6", "6", "Foreign tax paid"), _m("int_8", "8", "Tax-exempt interest"),
+            _m("int_6", "6", "Foreign tax paid"), _ot("int_7", "7", "Foreign country or U.S. territory"),
+            _m("int_8", "8", "Tax-exempt interest"),
             _o("int_9", "9", "Specified private activity bond interest"), _o("int_10", "10", "Market discount"),
             _o("int_11", "11", "Bond premium"), _o("int_12", "12", "Bond premium on Treasury obligations"),
-            _o("int_13", "13", "Bond premium on tax-exempt bond")]),
-        dict(title="1099-OID", opt=True, rows=[_m("oid_1", "1", "Original issue discount")]),
+            _o("int_13", "13", "Bond premium on tax-exempt bond"), _ot("int_14", "14", "Tax-exempt and tax credit bond CUSIP no."),
+            _o("int_17", "17", "State tax withheld")]),
+        dict(title="1099-OID", opt=True, rows=[
+            _m("oid_1", "1", "Original issue discount"), _o("oid_2", "2", "Other periodic interest"),
+            _o("oid_3", "3", "Early withdrawal penalty"), _o("oid_5", "5", "Market discount"),
+            _o("oid_6", "6", "Acquisition premium"), _o("oid_8", "8", "Original issue discount on U.S. Treasury obligations"),
+            _o("oid_9", "9", "Investment expenses"), _o("oid_10", "10", "Bond premium"), _o("oid_11", "11", "Tax-exempt OID"),
+            _o("oid_14", "14", "State tax withheld")]),
         dict(title="1099-DIV", opt=True, rows=[
             _m("div_1a", "1a", "Total ordinary dividends"), _m("div_1b", "1b", "Qualified dividends"),
-            _m("div_2a", "2a", "Total capital gain distributions"), _m("div_3", "3", "Nondividend distributions"),
-            _o("div_5", "5", "Section 199A dividends"), _m("div_7", "7", "Foreign tax paid"),
-            _m("div_12", "12", "Exempt-interest dividends")]),
+            _m("div_2a", "2a", "Total capital gain distributions"), _o("div_2b", "2b", "Unrecaptured Sec. 1250 gain"),
+            _o("div_2c", "2c", "Section 1202 gain"), _o("div_2d", "2d", "Collectibles (28%) gain"),
+            _o("div_2e", "2e", "Section 897 ordinary dividends"), _o("div_2f", "2f", "Section 897 capital gain"),
+            _m("div_3", "3", "Nondividend distributions"),
+            _o("div_5", "5", "Section 199A dividends"), _o("div_6", "6", "Investment expenses"), _m("div_7", "7", "Foreign tax paid"),
+            _ot("div_8", "8", "Foreign country or U.S. possession"), _o("div_9", "9", "Cash liquidation distributions"),
+            _o("div_10", "10", "Noncash liquidation distributions"),
+            _m("div_12", "12", "Exempt-interest dividends"), _o("div_13", "13", "Specified private activity bond interest dividends"),
+            _o("div_16", "16", "State tax withheld")]),
         dict(title="1099-MISC", opt=True, rows=[
             _o("misc_1", "1", "Rents"), _m("misc_2", "2", "Royalties"), _m("misc_3", "3", "Other income"),
             _o("misc_5", "5", "Fishing boat proceeds"), _o("misc_6", "6", "Medical and health care payments"),
+            _oc("misc_7", "7", "Payer made direct sales totaling $5,000 or more"),
             _m("misc_8", "8", "Substitute payments in lieu of dividends or interest"),
             _o("misc_9", "9", "Crop insurance proceeds"), _o("misc_10", "10", "Gross proceeds paid to an attorney"),
             _o("misc_11", "11", "Fish purchased for resale"), _o("misc_12", "12", "Section 409A deferrals"),
+            _o("misc_14", "14", "Excess golden parachute payments"),
             _o("misc_15", "15", "Nonqualified deferred compensation"), _o("misc_16", "16", "State tax withheld"),
             _o("misc_18", "18", "State income")]),
         dict(title="1099-NEC", opt=True, rows=[
             _o("nec_1a", "1a", "Nonemployee compensation"), _o("nec_1", "1", "Nonemployee compensation"),
             _o("nec_1b", "1b", "Cash tips"), _o("nec_1d", "1d", "Overtime compensation"),
+            _oc("nec_2", "2", "Payer made direct sales totaling $5,000 or more"),
             _o("nec_3", "3", "Excess golden parachute payments"), _o("nec_5", "5", "State tax withheld"),
             _o("nec_7", "7", "State income")]),
         # a term's five rows show together (grp); with Form 8949 box groups each is the sum of its boxes (sumof, not typed)
@@ -296,10 +334,44 @@ DEFS.update({
         # one group per Form 8949 box found (b8949:<term>:<box>:<number>), headed with the box's name (BOX_NAMES)
         dict(title="1099-B by Form 8949 box", opt=True, dyn="b8949:", t="money", kind="b8949", hide_none=True),
         dict(title="§1256 contracts (Form 6781)", opt=True, rows=[
+            _o("s1256_8", "8", "Profit or (loss) realized on closed contracts"),
+            _o("s1256_9", "9", "Unrealized profit or (loss) on open contracts — prior year"),
+            _o("s1256_10", "10", "Unrealized profit or (loss) on open contracts — this year"),
             _m("s1256_11", "11", "Aggregate profit or (loss) on contracts")]),
         dict(title="Withholding", rows=[_m("fit", "4", "Federal income tax withheld")]),
     ], head=DOC_HEAD, feeds=".*", summary="income summary", typed="amounts"),
 })
+
+# the K-1 tabs (brief 2026-11-24, core/k1tab.py): Part II items, then every box line in box order (read / "see statement" /
+# added, the 11 S term under its line), then the decisions that change the Income Summary; Verified = one tick on top of
+# each column (colok), not a tick per line. In the decisions, optkey = the row shows for the K-1s that have that key.
+_PCT = lambda k, label: dict(k=k, box="J", label=label, t="pct", opt=True)
+DEFS["k1"] = dict(label="K-1", colok=True, sections=[
+    dict(title="Part II — information about the partner", rows=[
+        dict(k="G", box="G", label="General / limited partner", t="text", opt=True),
+        dict(k="H1", box="H1", label="Domestic / foreign partner", t="text", opt=True),
+        _PCT("J:Profit:b", "Profit share — beginning %"), _PCT("J:Profit:e", "Profit share — ending %"),
+        _PCT("J:Loss:b", "Loss share — beginning %"), _PCT("J:Loss:e", "Loss share — ending %"),
+        _PCT("J:Capital:b", "Capital share — beginning %"), _PCT("J:Capital:e", "Capital share — ending %"),
+        dict(k="K1:Nonrecourse", box="K", label="Liabilities, ending — nonrecourse", t="money", opt=True),
+        dict(k="K1:Qualified nonrecourse financing", box="K", label="Liabilities, ending — qualified nonrecourse financing",
+             t="money", opt=True),
+        dict(k="K1:Recourse", box="K", label="Liabilities, ending — recourse", t="money", opt=True),
+        dict(k="L:b", box="L", label="Capital account — beginning", t="money", opt=True),
+        dict(k="L:e", box="L", label="Capital account — ending", t="money", opt=True),
+        dict(k="M", box="M", label="Contributed property with a built-in gain (loss)", t="text", opt=True),
+        dict(k="N:b", box="N", label="Net unrecognized section 704(c) gain (loss) — beginning", t="money", opt=True),
+        dict(k="N:e", box="N", label="Net unrecognized section 704(c) gain (loss) — ending", t="money", opt=True)]),
+    dict(title="Part III — boxes", dyn="k1:", kind="k1lines", t="money", none="No box lines read"),   # + : the "Add a line" row
+    dict(title="Decisions that change the Income Summary", rows=[
+        dict(k="dup", box="", label="Same partnership, other amounts — count this K-1?", t="choice", optkey=True,
+             options=[["count", "Count"], ["skip", "Don't count"]]),
+        dict(k="sch11", box="11", label="11 ZZ goes to Schedule E (not Schedule 1)", t="check", optkey=True)]),
+],
+    # what changes the Income Summary (step 2: the K-1 lines come from this tab): box lines, added lines, the 11 S term, the
+    # decisions - not Part II
+    head=dict(k1=True), feeds=r"^(l:|a:|s11:|sch11$|dup$)", summary="income summary", typed="K-1 amounts")
+
 
 
 # ---------------------------------------------------------------- simple forms: the reader's form <-> row keys
@@ -402,14 +474,19 @@ def _stmt_redo(d: dict, effs: list) -> dict:
     boxes, b = {}, {}
     for t in TERMS:
         rows, changed = [], False
-        for row in old_boxes.get(t) or []:
-            five = {fld: eff.get(f"b8949:{t}:{row[0]}:{fld}") or 0 for fld in B_FIELDS}
-            changed |= any(five[fld] != (read.get(f"b8949:{t}:{row[0]}:{fld}") or 0) for fld in B_FIELDS)
-            rows.append((row[0], five["gain"], five["proceeds"], five))
+        # the boxes read, then a box added on the tab (a typed document's "+ line", core/manual.py)
+        letters = [row[0] for row in old_boxes.get(t) or []]
+        letters += sorted({k.split(":")[2] for k in eff if k.startswith(f"b8949:{t}:")} - set(letters))
+        for bx in letters:
+            five = {fld: eff.get(f"b8949:{t}:{bx}:{fld}") or 0 for fld in B_FIELDS}
+            changed |= any(five[fld] != (read.get(f"b8949:{t}:{bx}:{fld}") or 0) for fld in B_FIELDS)
+            if not eff.get(f"b8949:{t}:{bx}:gain") and bx not in [row[0] for row in old_boxes.get(t) or []]:
+                five["gain"] = round(five["proceeds"] - five["cost"] + five["md"] + five["wash"], 2)   # typed: the gain worked out
+            rows.append((bx, five["gain"], five["proceeds"], five))
         if rows:
             boxes[t] = rows
         vals = {fld: eff.get(f"b:{t}:{fld}") for fld in B_FIELDS}
-        if any(v is not None for v in vals.values()):
+        if any(v is not None for v in vals.values()) or (rows and changed and p.get("manual")):   # typed: totals from its boxes
             r = {fld: v or 0 for fld, v in vals.items()}
             if rows and changed:                      # the term's totals = its boxes' sums
                 r = {fld: round(sum(x[3][fld] for x in rows), 2) for fld in B_FIELDS}
@@ -554,6 +631,8 @@ def effective_docs(r: dict) -> list:
         effs = [effective(c, fv[f'{d["did"]}#{i}']) if fv.get(f'{d["did"]}#{i}') else None for i, c in enumerate(cols)]
         p = dict(FAMILIES[fam]["redo"](d, effs))
         p["formview_edited"] = True
+        if d.get("manual"):                       # a typed document (core/manual.py): never "not read"
+            p.update(status="read", manual=True)
         out.append(dict(d, parsed=p))
     return out
 
@@ -594,7 +673,9 @@ def columns(r: dict, order: list, form: str = "w2") -> list:
         for i, f in enumerate(forms):
             cols.append(dict(id=f'{d["did"]}#{i}', form=form, defn=FAMILIES[form]["defn"], path=d["path"], file=d["file"],
                              num="#" + n + (chr(97 + i) if len(forms) > 1 else ""), issuer=d.get("issuer") or "",
-                             of=len(forms), page=(d.get("parsed") or {}).get("page"), ssn=_col_ssn(d, f, names), parsed=f))
+                             of=len(forms), page=(d.get("parsed") or {}).get("page"), ssn=_col_ssn(d, f, names), parsed=f,
+                             manual=bool(d.get("manual")), lines=d.get("lines") or [], ein=d.get("ein") or "",
+                             minfo=d.get("minfo")))
     return cols
 
 
@@ -615,8 +696,8 @@ def _why_no_column(d: dict) -> str:
 
 
 def tabs(r: dict, cols: list) -> list:
-    """The Document inventory's form tabs (after "Summary"): W2 first, then the form types in alphabetical order - only the
-    types the client has a document of (skipped files don't count; excluded ones do: their tab lists them). A form type
+    """The Document inventory's form tabs (after "Summary"): W2 first, then the form types in alphabetical order - every
+    type, always (2026-12-02; skipped files don't count; excluded ones are listed under their tab). A form type
     with a reader gets 8 forms per tab (W2, W2_2 ... / 1099-R, 1099-R_2 ...); n = how many forms (documents for a type the
     program can't read); others = the documents of that type with no column (not read, excluded), listed under the table."""
     docs = [d for d in r["inv"]["docs"] if d.get("route") != "skipped"]
@@ -636,12 +717,26 @@ def tabs(r: dict, cols: list) -> list:
                             defn=FAMILIES[form]["defn"], cols=[c["id"] for c in fc[k:k + PER_TAB]], n=len(fc[k:k + PER_TAB]),
                             others=oth if j == 0 else []))
         return out
-    have = {d.get("family") for d in docs}
-    shown = [t for t in TABS if t[0] in have]      # only the types the client has a document of
+    # every form type always has its tab, with or without documents (Lady, 2026-12-02 - before, 2026-11-24: only the types the
+    # client had a document of); an empty tab shows its header band with a + to type a document (core/manual.py)
+    shown = list(TABS)
+    # the K-1 tabs (brief 2026-11-24): K-1 1065 / K-1 1120-S when a K-1 of that form was read; K-1 documents with no
+    # federal K-1 read are listed under K-1 1065 (core/k1tab.py)
+    from core import k1tab
+    k1_forms = ["k1065", "k1120s"]                  # always, like the other tabs (2026-12-02)
+    k1_lost = k1tab.no_column_docs(r, cols) if any(d.get("route") == "k1v" for d in docs) else []
+    shown += [(f, k1tab.LABELS[f]) for f in k1_forms]
     w2_first = [t for t in shown if t[0] == "w2"] + sorted([t for t in shown if t[0] != "w2"], key=lambda t: t[1].lower())
     out = []
     for fam, label in w2_first:
-        if fam in FAMILIES:
+        if fam in k1tab.LABELS:
+            fc = [c for c in cols if c.get("form") == fam]
+            for k in range(0, max(len(fc), 1), PER_TAB):
+                j = k // PER_TAB
+                out.append(dict(key=fam if j == 0 else f"{fam}_{j + 1}", label=label if j == 0 else f"{label}_{j + 1}", form=fam,
+                                defn="k1", cols=[c["id"] for c in fc[k:k + PER_TAB]], n=len(fc[k:k + PER_TAB]),
+                                others=k1_lost if j == 0 and fam == "k1065" else []))
+        elif fam in FAMILIES:
             out += chunks(fam, label)
         else:
             oth = others(fam)

@@ -3,6 +3,15 @@
 (The screen was called "K-1 Prep" until 2026-11-11; the file, the code (`core/k1v/prep.py`) and the address `/prep/` keep the
 old name.)
 
+**Since 2026-12-01 (brief `brief_2026-11-24_k1_documents.md`, step 3): K-1 UT is read-only for numbers.** Every amount, the
+lines added under a "see statement" line or with "Add a line", and Count / Don't count are made in the **K-1 tab** of the
+Document inventory; K-1 UT shows them (per document = as read, corrected amount = the tab's, light pink when changed). A click
+on an amount says "Change this in the K-1 tab" with a link to the K-1's column; each K-1 card has "Change in the K-1 tab" in
+its header. A "see statement" line with nothing added under it: "Missing amount — add the statement line in the K-1 tab".
+Still changed here: the partner (taxpayer / spouse last 4) and the ✓ checked for UltraTax. The banner adds "still to
+verify: n K-1s not Verified in the K-1 tab, n lines not checked for UltraTax". Where the text below describes typing
+amounts, "+", "+ Add line" or Count / Don't count on this page, read: in the K-1 tab. The export is unchanged.
+
 Build this screen exactly as described here: **how it works and how it looks**. The mockup
 `design\k1_prep_mockup.html` (v4) shows it with dummy data; where the mockup and this file differ, this file wins.
 Shared look: `design\DESIGN_RULES.md` + `design\cfoa-tools.css`. Shared rules between the apps: `APPS_ARCHITECTURE.md`.

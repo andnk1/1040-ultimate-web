@@ -51,7 +51,7 @@
     const head = `<tr><th>Line</th><th>Description</th>${idx.map((j, i) => `<th class="n">${ps[i] !== undefined ? 'Property ' + (j + 1) : ''}${ps[i] && ps[i].calculated ? ' ✓' : ''}</th>`).join('')}</tr>`;
     const info = `
       <tr class="sec"><td colspan="2">Income</td>${ps.map((p, i) => p
-        ? `<td><input class="txt ename" data-j="${idx[i]}" value="${esc(p.name)}" placeholder="Address (short)" title="${esc(p.name)}"></td>` : '<td></td>').join('')}</tr>
+        ? `<td><textarea class="txt ename" rows="2" data-j="${idx[i]}" placeholder="Address (short)" title="${esc(p.name)}">${esc(p.name)}</textarea></td>` : '<td></td>').join('')}</tr>
       <tr><td></td><td class="note">Type</td>${ps.map((p, i) => p ? `<td><select class="etype" data-j="${idx[i]}">${
         TYPES.map(x => `<option ${x === (p.info.type || '') ? 'selected' : ''}>${x}</option>`).join('')}</select></td>` : '<td></td>').join('')}</tr>
       <tr><td></td><td class="note">Fair rental days / personal use days</td>${ps.map((p, i) => p
@@ -81,7 +81,16 @@
         ? `<td class="note">${esc(p.notes || '')}${p.info.source ? `<div>${esc(p.info.source)}</div>` : ''}</td>` : '<td></td>').join('')}</tr>` : '';
     document.getElementById('scheBox').innerHTML = `<table class="v sct sce">${head}${info}${notes}
       ${['3', '4'].map(row).join('')}${part('Expenses')}${EXP.map(row).join('')}${['20', '21'].map(row).join('')}${pyrow}${row('22')}${ticks}${foot}</table>`;
+    tint();
   }
+  // a reviewed property: its whole column light green, header to the last row (display only)
+  function tint() {
+    if (!window.tintColumns) return setTimeout(tint, 0);              // (static/ui.js loads after this file)
+    const tb = document.querySelector('#scheBox table'); if (!tb) return;
+    const on = [...tb.querySelectorAll('tr.tickrow td')].slice(2).map(td => { const b = td.querySelector('input[type=checkbox]'); return !!(b && b.checked); });
+    tintColumns(tb, on);
+  }
+  document.getElementById('scheBox').addEventListener('change', e => { if (e.target.closest('tr.tickrow')) tint(); });
   function refresh(j) {
     const p = PROPS[j], o = calc(p);
     CALC.forEach(k => { const el = document.getElementById(`e_${k}_${j}`); if (el) el.textContent = has(p) ? fmt(o[k]) : ''; });

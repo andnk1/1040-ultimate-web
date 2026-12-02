@@ -43,6 +43,7 @@
           <button type="button" class="light small pickbtn" data-pick="clientsum">Browse…</button>
           <button type="button" class="light small hidden" data-clear="clientsum" title="Clear">✕</button></div></div>
       <div id="wipNote" class="banner hidden"></div>
+      <div id="safetyNote" class="banner hidden"></div>
       <div class="field"><label>Work in progress (.json) — optional</label>
         <div class="pick"><input id="wip" readonly placeholder="">
           <button type="button" class="light small pickbtn" data-pick="wip">Browse…</button>
@@ -54,6 +55,11 @@
           <span class="note" id="cnt"></span>
         </div>
         <table class="v" id="docTable"></table></div>
+      <div class="field"><label>Save my work in — the folder for the work in progress (optional)</label>
+        <div class="pick"><input id="savein" readonly placeholder="No folder: kept in this browser only, until Save as… on the Summary">
+          <button type="button" class="light small pickbtn" id="pickSave">Pick a folder…</button>
+          <button type="button" class="light small hidden" id="clearSave" title="Clear">✕</button></div>
+        <div class="note" id="saveNote"></div></div>
       <button type="button" id="go">Run check</button>
       <button type="button" class="light hidden" id="keys">Check against the answer key</button>
       <button type="button" class="light hidden" id="archive">Check against the archive</button>
@@ -73,7 +79,7 @@
 <div id="result" class="hidden">
   <div id="topbar" class="banner">
     <button type="button" class="light small" id="newRun">← New run</button>
-    <span class="note">Your work on the Summary is saved in the client folder. Pages still being converted are read-only.</span>
+    <span class="note" id="saveState"></span>
     <span class="note" id="took"></span>
   </div>
   <iframe id="page" title="Summary"></iframe>
@@ -125,6 +131,7 @@ worker.onmessage = e => {
   else if (m.type === "keys") keysDone(m);
   else if (m.type === "reply") { const answer = waiting.get(m.id); waiting.delete(m.id); if (answer) answer(m); }
   else if (m.type === "save") saveFile(m.name, m.bytes);    // m.name = the file's place on the in-memory drive
+  else if (m.type === "safety") safetyCopy(m.text, m.meta);  // after every save: the work, for the safety copy
 };
 
 // ---------------------------------------------------------------- the two single files (prior-year return, summary)
@@ -132,7 +139,8 @@ function setPick(id, file) {
   PICK[id] = file || null;
   $(id).value = file ? file.name : "";
   show(document.querySelector(`[data-clear="${id}"]`), !!file);
-  if (id === "wip") { WIP_PATH = file ? WIP_PATH : ""; show($("wipNote"), false); }
+  if (id === "wip") { WIP_PATH = file ? WIP_PATH : ""; show($("wipNote"), false); if (!file) SAFETY_FROM = ""; }
+  offerSafety();
 }
 for (const id of ["pyret", "clientsum"]) {
   const input = $(id === "pyret" ? "inPyret" : "inClientsum");
@@ -178,6 +186,7 @@ function addDocs(list) {            // [{name, folder, file}] - a file already i
     if (!DOCS.some(x => x.folder === d.folder && same(x.file, d.file))) DOCS.push({ ...d, on: true });
   }
   draw();
+  offerSafety();
 }
 function addFolder(top, files) {    // files: [{rel: "sub/name.pdf", file}]
   const key = files.some(f => f.rel === "answer_key.xlsx"), ref = files.some(f => f.rel === "archive_reference.json");
@@ -205,6 +214,7 @@ $("addFolder").onclick = async () => {
   let dir;
   try { dir = await window.showDirectoryPicker({ mode: "readwrite" }); } catch (e) { return; }  // closed without choosing
   addPlace("/client/docs/" + dir.name + "/", dir);    // the app may write here (the work in progress)
+  setSave({ handle: dir, place: "/client/docs/" + dir.name + "/", from: "docs" });   // Save my work in: this folder (changeable)
   const out = [];
   await walk(dir, "", out);
   addFolder(dir.name, out);
@@ -214,6 +224,55 @@ $("inFolder").onchange = e => {
   if (list.length) addFolder(list[0].webkitRelativePath.split("/")[0],
                              list.map(f => ({ rel: f.webkitRelativePath.split("/").slice(1).join("/"), file: f })));
 };
+// ---------------------------------------------------------------- Save my work in (Lady, 2026-11-26)
+// The folder the work in progress (and the K-1 work file) is saved in, after every change. Pick a folder… = Chrome's folder
+// window with read + write access; Add a folder… fills it with that folder (still changeable). The last folder picked with
+// Pick a folder… is remembered for the next session (its handle kept in this site's storage, IndexedDB, like the master
+// checklist): Chrome asks again once - at Run check, one click. No folder: Run check still works, and the Summary offers Save as….
+let SAVE = null;                                       // {handle, place (on the in-memory drive, ends with /), from: "pick" | "docs" | "kept"}
+let saveDirs = 0;
+function setSave(sv, note = "") {
+  SAVE = sv;
+  $("savein").value = sv ? sv.handle.name : "";
+  show($("clearSave"), !!sv);
+  $("saveNote").textContent = note || (sv && sv.from === "docs" ? "The folder added with Add a folder… — change it with Pick a folder…" : "");
+}
+$("pickSave").onclick = async () => {
+  if (!window.showDirectoryPicker) return toast("This browser can't save into a folder — use Chrome or Edge.");
+  let dir;
+  try { dir = await window.showDirectoryPicker({ id: "savein", mode: "readwrite" }); } catch (e) { return; }   // closed without choosing
+  setSave({ handle: dir, place: `/client/save/${++saveDirs}/${dir.name}/`, from: "pick" });
+  kvSet("savein", dir);                                // remembered for the next session
+};
+$("clearSave").onclick = () => { setSave(null); kvSet("savein", null); };
+// the folder picked last time: shown at once; Chrome may want the preparer's OK again (asked at Run check)
+async function restoreSave() {
+  const dir = await kvGet("savein");
+  if (!dir || SAVE) return;
+  let perm = "prompt";
+  try { perm = await dir.queryPermission({ mode: "readwrite" }); } catch (e) { return; }
+  setSave({ handle: dir, place: `/client/save/${++saveDirs}/${dir.name}/`, from: "kept" },
+          perm === "granted" ? "The folder picked last time." : "The folder picked last time — Chrome asks once to allow it when you click Run check.");
+}
+// at Run check (the click lets Chrome ask): the save folder ready to write in, or none. Its work-in-progress files are copied
+// into the tab too, so the first save keeps the old one as .bak, as always.
+async function readySave() {
+  if (!SAVE) return null;
+  const opts = { mode: "readwrite" };
+  try {
+    if (await SAVE.handle.queryPermission(opts) !== "granted" && await SAVE.handle.requestPermission(opts) !== "granted") {
+      $("saveNote").textContent = "Chrome didn't allow the app to save in this folder — the work isn't saved until Save as… on the Summary.";
+      return null;
+    }
+  } catch (e) { $("saveNote").textContent = "The folder can't be used: " + (e.message || e); return null; }
+  addPlace(SAVE.place, SAVE.handle);
+  const old = [];
+  if (SAVE.from !== "docs")                            // (a folder added with Add a folder… is in the tab already)
+    for await (const [name, h] of SAVE.handle.entries())
+      if (h.kind === "file" && WIP_NAME.test(name)) old.push({ path: SAVE.place + name, file: await h.getFile() });
+  return { place: SAVE.place, old };
+}
+
 function draw() {
   $("docTable").innerHTML = DOCS.length
     ? '<tr><th style="width:60px">Use</th><th>Document</th><th>Folder</th><th></th></tr>' + DOCS.map((d, i) =>
@@ -247,14 +306,34 @@ const callPy = (fn, ...args) => ask({ type: "call", fn, args }).then(r => r.body
 // The app may write only where Chrome allowed it: a folder added with "Add a folder…" or chosen with "Choose a folder…"
 // (Chrome asks "Allow this site to edit files?" once per session), or the one work-in-progress file picked with Browse….
 // PLACES maps each place on the in-memory drive (where Python wrote the file) to that folder / file on the computer.
-const PLACES = [];                                     // {place: "/client/docs/X/" (a folder, ends with /) or a file path, handle}
-function addPlace(place, handle) {
-  if (!PLACES.some(p => p.place === place)) PLACES.push({ place, handle });
+const PLACES = [];                                     // {place: "/client/docs/X/" (a folder, ends with /) or a file path, handle, wip}
+function addPlace(place, handle, wip = false) {
+  if (!PLACES.some(p => p.place === place)) PLACES.push({ place, handle, wip });
+}
+// the line at the top of the pages: "Saved 14:32 — <file> in <folder>", or what went wrong (Lady, 2026-11-26)
+let saveSeen = false;
+let lastWipWrite = Promise.resolve("nowhere");         // how the last write of the work into its real place went
+function saveStatus(text, bad) {
+  $("saveState").textContent = text;
+  $("saveState").classList.toggle("flag", !!bad);
 }
 async function saveFile(path, bytes) {
   const hit = PLACES.filter(p => p.place === path || (p.place.endsWith("/") && path.startsWith(p.place)))
     .sort((a, b) => b.place.length - a.place.length)[0];
+  const name = path.split("/").pop(), k1 = /K-1 WIP/i.test(name);
+  const wip = (hit && hit.place === path && hit.wip) || WIP_NAME.test(path);   // the work in progress (or the K-1 work file)
+  if (wip && !k1) saveSeen = true;
   if (!hit) return "nowhere";                          // (Python saves only where it may - see webapp.run_check)
+  const writing = writeFile(hit, path, bytes);
+  if (wip && !k1 && !/\.bak$/i.test(path)) lastWipWrite = writing;
+  const r = await writing;
+  if (r === "saved" && wip && !k1) {
+    const at = new Date().toTimeString().slice(0, 5);
+    saveStatus(`Saved ${at} — ${name}` + (hit.place.endsWith("/") ? ` in ${hit.handle.name}` : ""));
+  } else if (r !== "saved" && wip) saveStatus(`Not saved: ${k1 ? "the K-1 work file — " : ""}${r}`, true);
+  return r === "saved" ? "saved" : "failed";
+}
+async function writeFile(hit, path, bytes) {
   try {
     const opts = { mode: "readwrite" };
     if (await hit.handle.queryPermission(opts) !== "granted" && await hit.handle.requestPermission(opts) !== "granted")
@@ -271,8 +350,8 @@ async function saveFile(path, bytes) {
     await w.close();
     return "saved";
   } catch (e) {
-    toast("Couldn't save the work in progress in the client folder: " + (e.message || e));
-    return "failed";
+    toast("Couldn't save " + path.split("/").pop() + ": " + (e.message || e));
+    return String(e.message || e);
   }
 }
 function download(bytes, name, mime) {
@@ -281,6 +360,76 @@ function download(bytes, name, mime) {
   const a = Object.assign(document.createElement("a"), { href: url, download: name });
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+// ---------------------------------------------------------------- the safety copy (Lady, 2026-11-30)
+// While the work has no place to be saved, and after a save that failed, the latest work in progress is kept in this browser's
+// own storage (IndexedDB, next to the remembered folder): one copy per run, named like the work's file + the time it was
+// kept. Python sends the work after every save (pages.safety_copy); once the work is saved in a real place (a folder, or the
+// file chosen with Save as…) the copy - and any older copy of the same client - is deleted. The start page offers a copy
+// whose prior-year return is the one picked (its fingerprint), or - with no prior-year return - one that shares a document
+// with the documents picked (Lady, 2026-12-01). Only this browser on this computer has it (cleared with the site's data).
+let SAFETY_KEY = "";                                   // this run's copy ("safety:<id>")
+let SAFETY_FROM = "";                                  // the copy the run continues from (its key is kept)
+const SAFETY_MAX = 30;                                 // the newest copies kept (older ones go)
+const safetyAll = async () => {
+  const keys = (await kv("readonly", st => st.getAllKeys()).catch(() => [])).filter(k => String(k).startsWith("safety:"));
+  const out = [];
+  for (const k of keys) { const c = await kvGet(k); if (c) out.push(c); }
+  return out.sort((a, b) => (b.saved || "").localeCompare(a.saved || ""));
+};
+const kvDel = k => kv("readwrite", st => st.delete(k)).catch(() => null);
+const sameClient = (a, b) => a.pyret_fp && b.pyret_fp ? a.pyret_fp === b.pyret_fp
+                                                      : (a.docs || []).some(d => (b.docs || []).includes(d));
+async function safetyCopy(text, meta) {
+  if (!SAFETY_KEY) return;
+  const r = meta.placed ? await lastWipWrite : "nowhere";
+  if (r === "saved") {                                 // saved in a real place: the safety copies of this client go
+    for (const c of await safetyAll()) if (c.key === SAFETY_KEY || sameClient(c, meta)) await kvDel(c.key);
+    SAFETY_FROM = "";
+    return;
+  }
+  const now = new Date();
+  await kvSet(SAFETY_KEY, { key: SAFETY_KEY, label: meta.label, saved: now.toISOString(), pyret_fp: meta.pyret_fp, docs: meta.docs, text });
+  const all = await safetyAll();
+  for (const c of all.slice(SAFETY_MAX)) await kvDel(c.key);
+  const at = now.toTimeString().slice(0, 5);
+  saveStatus(r === "nowhere" ? `Saved in this browser only ${at} — Save as… to keep it with the client`
+                             : `Not saved (${r}) — saved in this browser only ${at}`, true);
+}
+// SHA-1 of a file, as Python's fingerprint (core/readcache.py); a document's id = its first 16 characters (core/docid.py)
+const FP = new WeakMap();
+async function sha1(file) {
+  if (!FP.has(file)) FP.set(file, crypto.subtle.digest("SHA-1", await file.arrayBuffer())
+    .then(b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("")));
+  return FP.get(file);
+}
+let offerT = 0;
+function offerSafety() {
+  clearTimeout(offerT);
+  offerT = setTimeout(async () => {
+    const n = $("safetyNote");
+    const copies = await safetyAll();
+    if (!copies.length || PICK.wip || busy) return show(n, false);
+    const want = { pyret_fp: PICK.pyret ? await sha1(PICK.pyret) : "", docs: [] };
+    if (!want.pyret_fp) for (const d of DOCS.filter(d => d.on)) want.docs.push((await sha1(d.file)).slice(0, 16));
+    const hit = copies.find(c => want.pyret_fp ? c.pyret_fp === want.pyret_fp : sameClient(c, want));
+    if (!hit) return show(n, false);
+    const when = new Date(hit.saved).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+    n.innerHTML = `A safety copy of this client's work is kept in this browser: <b>${esc(hit.label)}</b> (saved ${esc(when)}).
+      <button type="button" id="safetyGo">Continue from it</button>
+      <button type="button" class="light" id="safetyDrop">Discard it</button>`;
+    show(n);
+    $("safetyGo").onclick = () => {
+      const f = new File([hit.text], hit.label + ".json", { type: "application/json" });
+      const path = "/client/safety/" + f.name;
+      WIP_PATH = path; setPick("wip", f); WIP_PATH = path;
+      SAFETY_FROM = hit.key;
+      show(n, false);
+      $("go").click();
+    };
+    $("safetyDrop").onclick = async () => { await kvDel(hit.key); show(n, false); offerSafety(); };
+  }, 300);
 }
 
 // ---------------------------------------------------------------- the stuck-PDF guard (web/probe.js)
@@ -336,6 +485,7 @@ let STUCK = [];                                        // documents of this run 
 const isPdf = name => /\.pdf$/i.test(name);
 function begin() {
   busy = true;
+  saveSeen = false;
   count();
   show($("error"), false);
   show($("keyResult"), false);
@@ -344,6 +494,7 @@ function begin() {
 }
 $("go").onclick = async () => {
   if (busy) return;
+  const save = await readySave();                      // first, while the click lets Chrome ask for the folder
   begin();
   line("steps", "Run check received");
   const files = DOCS.filter(d => d.on).map(d => ({ path: docPath(d), file: d.file }));
@@ -358,18 +509,25 @@ $("go").onclick = async () => {
   const pyret = one("pyret"), clientsum = one("clientsum");
   for (const w of WIPS) if (!files.some(x => x.path === w.path)) files.push(w);   // saved work of the added folders (.bak, K-1)
   if (PICK.wip && !files.some(x => x.path === WIP_PATH)) files.push({ path: WIP_PATH, file: PICK.wip });
+  for (const w of save ? save.old : []) if (!files.some(x => x.path === w.path)) files.push(w);
   const single = new Set([pyret, clientsum].filter(Boolean));
   const g = await guard(files.filter(f => isPdf(f.file.name)).map(f => ({ ...f, single: single.has(f.path) })));
   if (g.stop) return fail(g.stop);
   STUCK = g.stuck;
+  SAFETY_KEY = SAFETY_FROM || "safety:" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  show($("safetyNote"), false);
   worker.postMessage({ type: "run", files, pyret, clientsum, wip: PICK.wip ? WIP_PATH : "", docs: DOCS.filter(d => d.on).map(docPath),
-                       stuck: g.stuck, writable: PLACES.map(p => p.place) });
+                       stuck: g.stuck, writable: PLACES.map(p => p.place), savein: save ? save.place : "",
+                       client_folder: (DOCS.find(d => d.on && d.folder) || { folder: "" }).folder.split("/")[0] });
 };
+let summaryToken = "";                                 // the run's token (its Summary: /summary/<token>)
 function done(m) {
   busy = false;
+  summaryToken = m.token;
   show($("progress"), false);
   showPage(m.page, "/summary/" + m.token);
   $("took").textContent = `Read in ${Math.round(m.seconds)} s`;
+  if (!saveSeen) saveStatus("Saved in this browser only — Save as… to keep it with the client", true);   // (the safety copy)
   show($("start"), false);
   show($("result"));
   count();
@@ -412,11 +570,14 @@ const SHIM = `<script>(() => {
   };
   window.reloadPage = () => parent.u1040.reload();    // the templates call these where the desktop reloaded / navigated
   window.addMoreDocs = kind => parent.u1040.addMore(kind);   // Document inventory → Add more documents…
-  window.goTo = url => { const u = new URL(url, location.href); parent.u1040.go(u.pathname + u.search); };
+  // (resolved against the page's base address: inside the frame location.href is "about:srcdoc", which a relative address
+  //  like "/recon/…/file.xlsx" can't be resolved against - found 2026-11-25)
+  window.goTo = url => { const u = new URL(url, document.baseURI); parent.u1040.go(u.pathname + u.search); };
 })();<\/script>`;
 let currentUrl = "";
 function showPage(html, url, reloaded) {
   currentUrl = url;
+  if (url.startsWith("/summary/")) summaryToken = url.split("/")[2].split("?")[0];
   const flag = reloaded ? "<script>window.u1040Reloaded = true;<\/script>" : "";   // the page keeps its open boxes
   $("page").srcdoc = html.replace("<head>", "<head>" + SHIM + flag);
 }
@@ -434,6 +595,7 @@ async function fetchFor(url, opts, ui) {
   if (url.startsWith("/browse?")) return Response.json(await browseFile(new URLSearchParams(url.slice(8)).get("kind")));
   let body = typeof opts.body === "string" ? opts.body : "";
   if (method === "POST" && /^\/wip\/[0-9a-f]+\/folder$/.test(url)) body = JSON.stringify(await chooseFolder());
+  if (method === "POST" && /^\/wip\/[0-9a-f]+\/saveas$/.test(url)) body = JSON.stringify(await saveAs(JSON.parse(body || "{}").name));
   if (method === "POST" && /^\/verify\/[0-9a-f]+\/run$/.test(url)) body = JSON.stringify(await guardVerify(JSON.parse(body || "{}")));
   if (method === "POST" && /^\/verify\/[0-9a-f]+\/master$/.test(url))
     body = JSON.stringify(await masterFile(JSON.parse(body || "{}").action));
@@ -458,12 +620,14 @@ window.u1040 = {
   },
   fetch: (url, opts) => fetchFor(url, opts, { toast }),
   beacon: (url, data) => sendBeacon(url, data, { toast }),
-  // a link: "/" = a new run; /open?path=... = a document in its tab; /k1v/?for=... from the Summary = the K-1 tab;
+  // a link: "/" = a new run; /open?path=... = a document in its tab; /k1v/... from the Summary = the K-1 tab;
   // anything else = a page or a download
   async go(url) {
     if (url === "/") return $("newRun").click();
+    if (url.startsWith("/summary/") && url.includes("col=")) return openCol(new URLSearchParams(url.split("?")[1]).get("col"));
     if (url.startsWith("/open?")) return openDocument(url);
-    if (url.startsWith("/k1v/?for=") && currentUrl.startsWith("/summary/")) return openK1Tab(url);
+    // a K-1 page from the Summary (the K-1 box, the K-1 tab's K-1 UT / K-1 Verification buttons): in the K-1 browser tab
+    if (url.startsWith("/k1v/") && currentUrl.startsWith("/summary/")) return openK1Tab(url);
     if (/^\/verify\/[0-9a-f]+$/.test(url)) await masterAuto(url.split("/")[2]);
     const r = await ask({ type: "request", method: "GET", url });
     if (r.kind === "html") return showPage(r.body, url);
@@ -568,15 +732,29 @@ async function masterAuto(token) {
   if (!b.cancelled) await ask({ type: "request", method: "POST", url: `/verify/${token}/master`, body: JSON.stringify(b) });
 }
 
-// "Choose a folder…" (the Summary, when there is no folder to save the work in): Chrome's folder window, with write access
-let saveFolders = 0;
+// "Choose a folder…" (older Summary pages; the button is now Save as…): Chrome's folder window, with write access
 async function chooseFolder() {
   if (!window.showDirectoryPicker) return { cancelled: true };
   let dir;
   try { dir = await window.showDirectoryPicker({ mode: "readwrite" }); } catch (e) { return { cancelled: true }; }
-  const place = `/client/save/${++saveFolders}-${dir.name}`;
+  const place = `/client/save/${++saveDirs}/${dir.name}`;
   addPlace(place + "/", dir);
   return { folder: place };
+}
+// "Save as…" (the Summary, when no folder was picked to save the work in - 2026-11-26): Chrome's save window. The app may then
+// write that one file, after every change (not the folder around it).
+async function saveAs(name) {
+  const given = window.u1040Test.nextSaveAs;            // (automated checks only: the file the save window would give)
+  let fh;
+  if (given) { window.u1040Test.nextSaveAs = null; fh = given; }
+  else {
+    if (!window.showSaveFilePicker) return { cancelled: true, error: "This browser can't save into a file — use Chrome or Edge." };
+    try { fh = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: "Work in progress", accept: { "application/json": [".json"] } }] }); }
+    catch (e) { return { cancelled: true }; }        // closed without saving
+  }
+  const place = `/client/saveas/${++saveDirs}/${fh.name}`;
+  addPlace(place, fh, true);
+  return { file: place };
 }
 // ---------------------------------------------------------------- a source document in its own tab (brief 2026-11-17, item 3)
 // Each document opens in ONE tab: the tab is named after the document (window.open("", name) finds a tab with that name if
@@ -618,11 +796,11 @@ async function showDocument(tab, url, ui) {
   tab.location = blobUrl + (page ? "#page=" + page : "");
 }
 // ---------------------------------------------------------------- the K-1 tab (brief 2026-11-21, step 5)
-// "Open K-1 Tab" on the Summary opens the K-1s in a browser tab of their own (web/k1tab.html). That tab has no Python: every
+// K-1 UT / K-1 Detail (the K-1 tab's and the Summary K-1 section's buttons) open in a browser tab of their own (web/k1tab.html). That tab has no Python: every
 // page in it (the K-1s, K-1 Verification, K-1 UT) is drawn here, by this tab's worker - one Python, one set of documents.
 // The K-1 tab calls window.opener.u1040.k1 (below) for everything; when this tab is closed or reloaded it can't any more, and
 // it says so. One K-1 tab per app tab: the K-1 tab's name carries this tab's id, which a reload keeps (sessionStorage) - so
-// after a reload "Open K-1 Tab" finds the old K-1 tab and fills it again instead of opening a second one.
+// after a reload a K-1 UT / K-1 Detail button finds the old K-1 tab and fills it again instead of opening a second one.
 const MAIN_ID = (() => {
   const make = () => Math.random().toString(36).slice(2, 10);
   try { let v = sessionStorage.getItem("u1040-main-id"); if (!v) sessionStorage.setItem("u1040-main-id", v = make()); return v; }
@@ -664,7 +842,20 @@ window.u1040.k1 = {
   docTabName,
   showDocument,
   changed: k1Changed,
+  openCol,
 };
+// a K-1's column on the K-1 tab of the Document inventory (K-1 UT's "Change in the K-1 tab", brief 2026-11-24 step 3): the
+// Summary is shown (drawn again if another page is open) and its fvOpenCol (static/forms.js) opens the tab on that column
+async function openCol(col) {
+  const token = (currentUrl.match(/^\/(?:summary|k1v\/[a-z]+)\/([0-9a-f]+)/) || [])[1];
+  const call = () => { try { $("page").contentWindow.fvOpenCol(col); } catch (e) { /* the page has no K-1 tab */ } };
+  if (currentUrl.startsWith("/summary/")) return call();
+  const url = "/summary/" + (summaryToken || token);
+  const r = await ask({ type: "request", method: "GET", url });
+  if (r.kind !== "html") return;
+  $("page").addEventListener("load", () => setTimeout(call, 300), { once: true });
+  showPage(r.body, url);
+}
 // ---------------------------------------------------------------- Add more documents… (brief 2026-11-17, item 1)
 // Documents that came later, added to the open run: picked with the browser's window (files, or a folder), the ones already
 // in the run left out (same file), the stuck-PDF guard on the new PDFs, then the run is read again with every document and
@@ -750,7 +941,8 @@ function keysDone(m) {
   show($("keyResult"));
   count();
 }
-Object.assign(window.u1040Test, { saveFile, addPlace, places: () => PLACES.map(p => p.place), probeLimit: 0,
+restoreSave();
+Object.assign(window.u1040Test, { saveFile, addPlace, setSave, safetyAll, offerSafety, places: () => PLACES.map(p => p.place), probeLimit: 0,
   putFile: (path, file) => ask({ type: "putfile", path, file }), downloads: [] });
 </script>
 </body>

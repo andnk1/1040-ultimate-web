@@ -10,9 +10,20 @@ NUMFMT = '#,##0.00;-#,##0.00;""'
 
 
 def income_xlsx(inc: dict, client: str = "", ded: dict | None = None, docs: list | None = None) -> bytes:
+    """Income and Deduction Summary (Excel): the Income Summary sheet + the Documents sheet."""
     wb = Workbook()
     ws = wb.active
     ws.title = "Income Summary"
+    income_sheet(ws, inc, client, ded)
+    if docs:
+        documents_sheet(wb, docs)
+    bio = BytesIO()
+    wb.save(bio)
+    return bio.getvalue()
+
+
+def income_sheet(ws, inc: dict, client: str = "", ded: dict | None = None) -> None:
+    """The income and deduction tables on one sheet (also the Reconciliation Summary's "Income Summary" tab, core/recon.py)."""
     F = "Arial"
     bold, red, head = Font(name=F, size=10, bold=True), Font(name=F, size=10, color="C00000"), Font(name=F, size=10, bold=True, color="FFFFFF")
     norm, grey_t = Font(name=F, size=10), Font(name=F, size=10, color="808080", italic=True)
@@ -98,11 +109,6 @@ def income_xlsx(inc: dict, client: str = "", ded: dict | None = None, docs: list
     ws.page_setup.fitToWidth = 1
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     ws.page_setup.fitToHeight = 0
-    if docs:
-        documents_sheet(wb, docs)
-    bio = BytesIO()
-    wb.save(bio)
-    return bio.getvalue()
 
 
 def documents_sheet(wb, docs: list, title: str = "Documents"):

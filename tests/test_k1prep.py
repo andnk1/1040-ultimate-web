@@ -1,5 +1,10 @@
 """test_k1prep.py - K-1 Prep, "Export for UT data entry" and K-1 copies (list of 2026-11-05, items 1 and 6), on copies of the
-Sample K-1 PDFs (+ made-up K-1 dicts for the copy rule: the Sample K-1s have no EIN read)."""
+Sample K-1 PDFs (+ made-up K-1 dicts for the copy rule: the Sample K-1s have no EIN read).
+
+Since 2026-12-01 (brief K-1s as documents, step 3) K-1 UT is read-only for numbers: the amounts, the lines added under a
+"see statement" line or with "Add a line", and Count / Don't count are made in the K-1 tab of the Document inventory
+(r["formview"]["k1065"], core/k1tab.py) and K-1 UT shows them - these tests make them there (_tab) and check K-1 UT and its
+export. K-1 UT itself still takes the partner (box E match) and the "checked for UltraTax" ticks."""
 from __future__ import annotations
 
 import csv
@@ -26,7 +31,7 @@ def _k(page, ein="12-3456789", e="XXX-XX-1234", lines=(("5", None, 100.0),), **k
 def test_k1_liabilities_export_as_three_numeric_rows():
     k = _k(1, K1={"Nonrecourse": [80.0, 67.0], "Qualified nonrecourse financing": [0.0, 0.0], "Recourse": [5.0, 0.0]})
     assert prep.k1_rows(k) == [("K1_nonrecourse", 67.0, "Share of liabilities - ending: Nonrecourse")]   # zero endings left out
-    rows = prep._rows(k, {}, [])
+    rows = prep._rows_tab(k, k, {}, {})
     kr = next(r for r in prep.ut_entry.decide(rows) if r["box"] == "K1")
     assert kr["kind"] == "info" and kr["vals"] == ["Nonrecourse 67", "Qualified nonrecourse 0", "Recourse 0"]  # the page: one row
     data = dict(k1s=[dict(ready=True, doc_id="abc#1", ein=k["ein"], name=k["name"], E=k["E"], rows=rows)])
@@ -87,26 +92,43 @@ def case(tmp_path_factory):
                                     docs=json.dumps([dict(path=str(folder / n), on=True) for n in k1s])))
     r = a.RUNS[resp.headers["Location"].rsplit("/", 1)[-1]]
     r["wip_path"] = str(folder / "1040 Ultimate WIP 2025 - Test.json")
-    c.get(f"/k1v/?for={r['token']}")
     tok, run = a.k1v_web.run_for(r["token"])
     return dict(r=r, c=c, a=a, tok=tok, run=run, folder=folder)
 
 
 def _data(case):
-    return prep.build(case["run"], {}, case["a"].k1v_web.file_ids(case["run"]))
+    from core import k1tab
+    return prep.build(case["run"], {}, case["a"].k1v_web.file_ids(case["run"]), tab=k1tab.for_k1ut(case["r"], case["run"]))
+
+
+def _tab(case, col, **change):
+    """A correction made in the K-1 1065 tab, the page's way: the tab's whole set sent again (POST /formview/<run>/k1065).
+    change = {row key: value}; None = the key goes."""
+    r, c = case["r"], case["c"]
+    cur = {k: dict(v) for k, v in ((r.get("formview") or {}).get("k1065") or {}).items()}
+    e = cur.setdefault(col, {})
+    for k, v in change.items():
+        if v is None:
+            e.pop(k, None)
+        else:
+            e[k] = v
+    assert c.post(f"/formview/{r['token']}/k1065", json=cur).get_json()["ok"]
+    return _data(case)
 
 
 def _k1w(case):
-    return json.loads(Path(case["r"]["wip_path"].replace("1040 Ultimate WIP", "1040 Ultimate K-1 WIP")).read_text(encoding="utf-8"))
+    """The K-1 section's work as it is saved: inside the client's work in progress since 2026-12-01 (core/wip.py k1_work)."""
+    import core.wip as wip_mod
+    return wip_mod.snapshot(case["r"])["k1w"]
 
 
 def test_page_and_button(case):
     c, tok, r = case["c"], case["tok"], case["r"]
-    assert f"/k1v/prep/{tok}" in c.get(f"/k1v/?for={r['token']}").get_data(as_text=True)
+    assert f"/k1v/prep/{tok}" in c.get(f"/summary/{r['token']}").get_data(as_text=True)      # the Summary's K-1 section (step 5)
     html = c.get(f"/k1v/prep/{tok}").get_data(as_text=True)
     assert "Export for UT data entry" in html and "Corrected amount" in html and "<h1>K-1 UT</h1>" in html
     assert "By-hand list (Excel)" in html and "To enter by hand in UltraTax" in html            # ut_entry.py (2026-11-11)
-    assert ">K-1 UT</a>" in c.get(f"/k1v/?for={r['token']}").get_data(as_text=True)
+    assert ">K-1 UT</a>" in c.get(f"/summary/{r['token']}").get_data(as_text=True)
     alone, _, _ = case["a"].k1v_web.make_run([])
     assert c.get(f"/k1v/prep/{alone}").status_code == 400                                    # only from the 1040
 
@@ -151,41 +173,34 @@ def test_part2_rows_first(case):
     assert "→" in info["L"]["vals"][0] and not any(r["problem"] for r in info.values())
 
 
-def test_missing_amount_until_a_line_is_added(case):
+def test_missing_amount_until_a_line_is_added_in_the_k1_tab(case):
     c, tok, run = case["c"], case["tok"], case["run"]
     d = _data(case)
     k = next(k for k in d["k1s"] if any(r["kind"] == "stmt" for r in k["rows"]))
     row = next(r for r in k["rows"] if r["kind"] == "stmt")
-    assert row["problem"] == "Missing amount - see statement" and k["status"][1] == "Statement to finish" and not k["ready"]
+    assert row["problem"] == prep.STMT_MISSING and k["status"][1] == "Statement to finish" and not k["ready"]
+    assert row["problem"] == "Missing amount — add the statement line in the K-1 tab"
     assert row["desc"] == "Other information"                                                # the box name, not the code's
     d = c.post(f"/k1v/prep/{tok}/save", json={"pticks": {row["id"]: True}}).get_json()["data"]
     assert next(r for r in _k1(d, k["page"])["rows"] if r["id"] == row["id"])["problem"]   # a tick doesn't clear it
+    # K-1 UT doesn't add lines any more (read-only, 2026-12-01): an old-style add is ignored
     d = c.post(f"/k1v/prep/{tok}/save", json={"pline": {"op": "add", "page": k["page"], "under": row["id"], "box": row["box"],
-                                                         "code": row["pick"]}}).get_json()["data"]
+                                                         "code": row["code"]}}).get_json()["data"]
+    assert not any(r["kind"] == "add" for r in _k1(d, k["page"])["rows"]) and not (run["state"].get("plines") or {})
+    # the line added in the K-1 tab, under its "see statement" line
+    key = row["box"] + row["code"]
+    d = _tab(case, k["col"], **{"a:" + key: 1234.5, "au:" + key: row["id"].split("|", 1)[1]})
     rows = _k1(d, k["page"])["rows"]
     i = next(n for n, r in enumerate(rows) if r["id"] == row["id"])
     added = rows[i + 1]                                                                      # directly under the row
-    assert added["kind"] == "add" and added["fixed"] and added["box"] == row["box"] and added["code"] == row["code"]
-    assert not rows[i]["problem"] and added["problem"] == "Missing amount" and _k1(d, k["page"])["status"][1] == "Problem"
-    d = c.post(f"/k1v/prep/{tok}/save", json={"pline": {"op": "set", "page": k["page"], "n": added["n"], "amt": "1,234.5"}}).get_json()["data"]
-    added = next(r for r in _k1(d, k["page"])["rows"] if r["id"] == added["id"])
-    assert added["eff"] == 1234.5 and not added["problem"]
-    # typed once, shown everywhere: the Interpreter, the totals / Add to Income Summary / entry check (prep.effective)
-    key = row["box"] + row["code"]
-    assert prep.plines_entries(run["state"])[str(k["page"])] == [[key, "1234.5", f"p{added['n']}"]]
-    eff = next(x for x in prep.effective(run) if x["page"] == k["page"])
-    assert any(l.get("manual") and l["key"] == key and l["amt"] == 1234.5 for l in eff["lines"])
-    assert f'"p{added["n"]}"' in c.get(f"/k1v/k1/{tok}").get_data(as_text=True)
-    c.post(f"/k1v/state/{tok}", json={"stmt": {}, "stmtDone": {}})                         # the Interpreter's whole-state save
-    assert run["state"]["plines"] and _k1w(case)["state"]["plines"]
+    assert added["kind"] == "add" and added["box"] == row["box"] and added["code"] == row["code"] and added["eff"] == 1234.5
+    assert added["note"] == "from statement" and not added["problem"] and not rows[i]["problem"]
     for kk in d["k1s"]:                                                                      # finish every other statement line
         for r in kk["rows"]:
             if r["missing"]:
-                d = c.post(f"/k1v/prep/{tok}/save", json={"pline": {"op": "add", "page": kk["page"], "under": r["id"],
-                                                                     "box": r["box"], "code": r["pick"]}}).get_json()["data"]
-                n = max(x["n"] for x in _k1(d, kk["page"])["rows"] if x["kind"] == "add")
-                c.post(f"/k1v/prep/{tok}/save", json={"pline": {"op": "set", "page": kk["page"], "n": n, "amt": "10"}})
-    assert all(k["ready"] for k in _data(case)["k1s"])
+                d = _tab(case, kk["col"], **{"a:" + r["box"] + r["code"]: 10, "au:" + r["box"] + r["code"]: r["id"].split("|", 1)[1]})
+    assert all(k["ready"] or k["status"][1] == "Taxpayer SSN needed" for k in _data(case)["k1s"])
+    assert not any(r["missing"] for k in _data(case)["k1s"] for r in k["rows"])
 
 
 def test_code_not_in_ut_is_red_but_exported(case):
@@ -202,14 +217,19 @@ def test_code_not_in_ut_is_red_but_exported(case):
         k["lines"].pop()
 
 
-def test_correction_goes_to_the_export_and_the_income_summary(case):
-    c, tok, run, r, a = case["c"], case["tok"], case["run"], case["r"], case["a"]
+def test_correction_in_the_k1_tab_goes_to_k1_ut_and_the_export(case):
+    c, tok, run = case["c"], case["tok"], case["run"]
     d = _data(case)
     k = next(x for x in d["k1s"] if any(q["box"] == "5" and q["kind"] == "line" for q in x["rows"]))
     row = next(q for q in k["rows"] if q["box"] == "5")
-    d = c.post(f"/k1v/prep/{tok}/save", json={"pcorr": {row["id"]: "777"}}).get_json()["data"]
-    row2 = next(q for x in d["k1s"] if x["page"] == k["page"] for q in x["rows"] if q["id"] == row["id"])
-    assert row2["changed"] and row2["eff"] == 777 and row2["amt"] == row["amt"]              # per document stays as read
+    # typed on K-1 UT: refused (read-only, 2026-12-01) - nothing changes
+    d = c.post(f"/k1v/prep/{tok}/save", json={"pcorr": {row["id"]: "555"}}).get_json()["data"]
+    assert not next(q for q in _k1(d, k["page"])["rows"] if q["id"] == row["id"])["changed"]
+    assert not (run["state"].get("pcorr") or {})
+    # made in the K-1 tab: K-1 UT shows it, per document stays as read
+    d = _tab(case, k["col"], **{"l:" + row["id"].split("|", 1)[1]: 777})
+    row2 = next(q for q in _k1(d, k["page"])["rows"] if q["id"] == row["id"])
+    assert row2["changed"] and row2["eff"] == 777 and row2["amt"] == row["amt"] and row2["note"].startswith("corrected (read")
     # the export: the columns of APPS_ARCHITECTURE.md, the corrected amount, cents, X for a checkbox
     resp = c.get(f"/k1v/prep/{tok}/export")
     assert resp.status_code == 200 and "UT data entry K-1 2025 - Test.csv" in resp.headers["Content-Disposition"]
@@ -229,23 +249,9 @@ def test_correction_goes_to_the_export_and_the_income_summary(case):
     assert "->" in next(x for x in part2 if x["doc_id"] == k["doc_id"] and x["box"] == "J")["amount"]
     assert any(x["note"] == "from statement" and float(x["amount"]) == 10 for x in rows)      # statement lines
     assert next(x for x in rows if x["code"] == "AE")["valid_in_ut"] == "Y"
-    # the income summary: the box correction is the line's corrected amount; per document stays the amount read
-    s = c.post("/k1v/summary", json=dict(k1s=run["k1s"], token=tok)).get_json()
-    rid = f"int|{k['page']}"
-    assert s["box_corr"] == {rid: 777.0}
-    ks = [x for x in run["k1s"] if x.get("form") == "1065"]
-    assert c.post(f"/k1v/add/{tok}", json=dict(k1s=ks, state={})).get_json()["ok"]
-    pk = next(x for x in r["k1"]["rows"] if x["page"] == k["page"] and x["cat"] == "interest")
-    assert pk["amt"] == row["amt"] and pk["corr"] == 777.0
-    assert run["state"]["pcorr"] == {row["id"]: "777"}                                       # the Interpreter's save kept it
-    assert not a.k1_status(r)["changed"]
-    # a correction on the totals tab still wins on its line
-    c.post(f"/k1v/add/{tok}", json=dict(k1s=ks, state={"corr": {rid: "900"}}))
-    assert next(x for x in r["k1"]["rows"] if x["page"] == k["page"] and x["cat"] == "interest")["corr"] == 900.0
-    # taking the box correction off: "changed since added"
-    c.post(f"/k1v/prep/{tok}/save", json={"pcorr": {row["id"]: ""}})
-    assert "pcorr" in run["state"] and not run["state"]["pcorr"] and a.k1_status(r)["changed"]
-    assert _k1w(case)["state"]["pticks"]                                                     # saved in the K-1 work file
+    d = _tab(case, k["col"], **{"l:" + row["id"].split("|", 1)[1]: None})                   # back to the amount read
+    assert not next(q for q in _k1(d, k["page"])["rows"] if q["id"] == row["id"])["changed"]
+    assert _k1w(case)["state"]["pticks"]                                                     # the ticks: saved in the K-1 work file
 
 
 def test_copy_is_left_out_everywhere(case):
@@ -259,43 +265,35 @@ def test_copy_is_left_out_everywhere(case):
         kb = next(x for x in d["k1s"] if x["page"] == b["page"])
         assert kb["status"] == ["off", "Copy — not counted"] and kb["dup"]["of"] == [a["page"]] and d["off"] == 1
         assert not any(x[1] == kb["doc_id"] for x in prep.export_rows(d))                    # exported once
-        assert "not counted" in c.get(f"/k1v/k1/{tok}").get_data(as_text=True) or True
-        ks = [x for x in run["k1s"] if x.get("form") == "1065"]
-        c.post(f"/k1v/add/{tok}", json=dict(k1s=ks, state={}))
-        assert r["k1"]["n"] == len(ks) - 1 and not any(x["page"] == b["page"] for x in r["k1"]["rows"])
-        # different amounts -> check, count / don't count
+        # different amounts -> check; count / don't count is chosen in the K-1 tab (K-1 UT only shows it)
         b["lines"][1] = dict(b["lines"][1], amt=(b["lines"][1]["amt"] or 0) + 50)
         d = _data(case)
         assert all(next(x for x in d["k1s"] if x["page"] == p)["status"][0] == "no" for p in (a["page"], b["page"]))
         d = c.post(f"/k1v/prep/{tok}/save", json={"dup": {str(a["page"]): "skip"}}).get_json()["data"]
+        assert next(x for x in d["k1s"] if x["page"] == a["page"])["status"][0] == "no"           # refused on K-1 UT
+        ka = next(x for x in d["k1s"] if x["page"] == a["page"])
+        d = _tab(case, ka["col"], dup="skip")
         assert next(x for x in d["k1s"] if x["page"] == a["page"])["status"] == ["off", "Not counted"]
         assert next(x for x in d["k1s"] if x["page"] == b["page"])["status"][0] != "no"
+        _tab(case, ka["col"], dup=None)
     finally:
         a["ein"], b["ein"], b["lines"] = keep
-        c.post(f"/k1v/prep/{tok}/save", json={"dup": {str(a["page"]): ""}})
 
 
-def test_free_line(case):
-    c, tok, run = case["c"], case["tok"], case["run"]
+def test_free_line_from_the_k1_tab(case):
     pg = _data(case)["k1s"][0]["page"]
-    d = c.post(f"/k1v/prep/{tok}/save", json={"pline": {"op": "add", "page": pg, "under": "", "box": "", "code": ""}}).get_json()["data"]
-    r = [x for x in _k1(d, pg)["rows"] if x["kind"] == "add" and not x["fixed"]][-1]
-    assert r["problem"] == "Enter a box" and _k1(d, pg)["status"][1] == "Problem"
-    for box, code, amt, want in (("99", "", "5", "Box 99 is not on the 1065 K-1"), ("5", "A", "5", "A is not a code for box 5"),
-                                 ("13", "", "5", "Box 13 needs a code"), ("13", "QQ", "5", "QQ is not a code for box 13"),
-                                 ("13", "h", "", "Missing amount"), ("13", "U", "5", "Code not in UltraTax"), ("9A", "", "25", "")):
-        d = c.post(f"/k1v/prep/{tok}/save", json={"pline": {"op": "set", "page": pg, "n": r["n"], "box": box, "code": code,
-                                                             "amt": amt}}).get_json()["data"]
-        x = next(x for x in _k1(d, pg)["rows"] if x["id"] == r["id"])
-        assert x["problem"] == want, (box, code, x["problem"])
-        assert _k1(d, pg)["ready"] == (want in ("", "Code not in UltraTax"))
+    col = _data(case)["k1s"][0]["col"]
+    d = _tab(case, col, **{"a:13U": 5})                                                       # "Add a line" in the tab
+    x = next(x for x in _k1(d, pg)["rows"] if x["id"] == f"{pg}|a|13U")
+    assert x["kind"] == "add" and x["problem"] == "Code not in UltraTax" and x["note"] == "added line"
+    assert _k1(d, pg)["rows"][-1]["id"] == x["id"]                                           # free lines last
+    d = _tab(case, col, **{"a:13U": None, "a:9a": 25})
+    x = next(x for x in _k1(d, pg)["rows"] if x["id"] == f"{pg}|a|9a")
     assert x["box"] == "9a" and x["desc"] == "Net long-term capital gain (loss)" and x["eff"] == 25
-    eff = next(k for k in prep.effective(run) if k["page"] == pg)
-    assert any(l.get("manual") and l["box"] == "9a" and not l.get("code") and l["amt"] == 25 for l in eff["lines"])
-    hit = [e for e in prep.export_rows(_data(case)) if e[5] == "9a"]
+    hit = [e for e in prep.export_rows(d) if e[5] == "9a"]
     assert hit and hit[0][7] == "25.00" and hit[0][9:] == ["bot", "", "added line"]
-    d = c.post(f"/k1v/prep/{tok}/save", json={"pline": {"op": "del", "page": pg, "n": r["n"]}}).get_json()["data"]
-    assert not any(x["id"] == r["id"] for x in _k1(d, pg)["rows"])
+    d = _tab(case, col, **{"a:9a": None})
+    assert not any(x["kind"] == "add" and x["box"] == "9a" for x in _k1(d, pg)["rows"])
 
 
 # ------------------------------------------------------------------ K-1 UT (2026-11-11): order, Bot / By hand, the by-hand list
@@ -313,7 +311,7 @@ def test_by_hand_list_and_files(case):
     c.post(f"/k1v/prep/{tok}/save", json={"people": {"tp": e4}})
     d = _data(case)
     ready = [k for k in d["k1s"] if k["ready"]]
-    assert ready, "the earlier tests finish the statement lines"
+    assert ready, "the earlier tests finish the statement lines (in the K-1 tab)"
     want = [("h|" + r["id"]) for k in ready for r in k["rows"] if r["entry"] == "hand"]
     assert [x["id"] for x in d["hand"]] == want and want                                     # Ready K-1s, the page's order
     g = next(r for r in ready[0]["rows"] if r["box"] == "G")

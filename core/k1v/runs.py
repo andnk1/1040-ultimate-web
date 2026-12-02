@@ -15,7 +15,6 @@ from pathlib import Path
 from . import prep
 from .k1_parser import parse_pdf
 from .screen_parser import parse_screens
-from .screen_verify import verify_screens
 from ..readcache import remember
 
 RUNS: dict = {}          # token -> {"k1s", "k1name", "files", "owner", "state", "scr", "scrname", "result", "manual", "flags", "n1065", "n1120"}
@@ -121,7 +120,7 @@ def attach_screens(token, path, name=None) -> str:
             err = "No K-1 input screens (K1, K1-2 …) found in the input screens PDF."
         else:
             run["scr"], run["scrname"] = scr, name or Path(path).name
-            run["result"] = verify_screens(prep.for_check(run), scr)
+            run["result"] = None          # worked out by the caller from the K-1 tab's K-1s (core/k1tab.py recheck)
     except Exception as e:  # noqa: BLE001
         err = f"Couldn't read the input screens for the K-1 check: {type(e).__name__}: {e}"
     run["scr_error"] = err or None

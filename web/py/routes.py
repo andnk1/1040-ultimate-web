@@ -29,7 +29,6 @@ ROUTES = [
     ("GET",  "/ai/<token>",                         ai.doc_review),               # 3 · AI Doc Review (waits for the key)
     ("GET",  "/ai-return/<token>",                  ai.return_review),            # 4 · AI Return Review
     ("GET",  "/ai-advisory/<token>",                ai.advisory),                 # 5 · AI Advisory
-    ("GET",  "/k1v/",                               k1.home),                     # K-1s (?for=<run>: the client's K-1 PDFs)
     ("GET",  "/open",                               documents.open_document),     # a source document in a new tab
     # the Summary's saves (each followed by saving the work in progress - AUTOSAVE below)
     ("POST", "/edits/<token>",                      summary.save_edits),          # corrected amounts, Fed. w/h
@@ -42,8 +41,16 @@ ROUTES = [
     ("POST", "/invnote/<token>",                    summary.save_invnote),        # an inventory line's comment typed on the summary
     ("POST", "/toai/<token>",                       summary.save_toai),           # the AI ticks
     ("POST", "/wip/<token>/save",                   summary.wip_save),            # Save work in progress (button)
-    ("POST", "/wip/<token>/folder",                 summary.wip_folder),          # Choose a folder… (no folder to save in)
-    ("POST", "/formview/<token>/<form>",            summary.save_formview),       # form tabs (W2, 1098-M): corrections
+    ("POST", "/wip/<token>/folder",                 summary.wip_folder),          # Choose a folder… (older pages; no button now)
+    ("POST", "/wip/<token>/saveas",                 summary.wip_saveas),          # Save as… (no folder picked to save in)
+    ("GET",  "/wip/<token>/download",               summary.wip_download),        # Download WIP (a manual backup)
+    ("POST", "/formview/<token>/<form>",            summary.save_formview),       # form tabs: corrections
+    ("GET",  "/formview/<token>/<form>/export.csv", summary.formview_export),     # a form tab → Export for UT data entry
+    ("POST", "/manual/<token>/add",                 summary.manual_add),          # + Add document / + Add form (typed by hand)
+    ("POST", "/manual/<token>/remove",              summary.manual_remove),       # × on a typed document / Replace
+    ("POST", "/manual/<token>/lines",               summary.manual_lines),        # + line on a typed document
+    ("POST", "/manual/<token>/keep",                summary.manual_keep),         # the replace offer: Keep both
+    ("POST", "/manual/<token>/info",                summary.manual_info),         # a typed document's issuer / EIN / recipient
     ("POST", "/ut/<token>",                         summary.save_ut),             # UT summary: fields typed over
     ("POST", "/schc/<token>",                       summary.save_schc),           # Schedule C box
     ("POST", "/pl/<token>",                         summary.load_pl),             # Schedule C box → Add P&L…
@@ -51,7 +58,9 @@ ROUTES = [
     ("POST", "/sche/<token>",                       summary.save_sche),           # Schedule E box
     ("POST", "/sche/<token>/import",                summary.import_schedule_e),   # Schedule E box → Import Schedule E sheet…
     ("GET",  "/sche/<token>/<i>/workpaper.csv",     summary.schedule_e_csv),      # Schedule E box → a property's workpaper
-    ("GET",  "/income/<token>/excel",               summary.income_excel),        # Income and Deduction Summary (Excel)
+    ("GET",  "/income/<token>/excel",               summary.income_excel),        # Income and Deduction Summary (Excel) - no button since 2026-11-25
+    ("POST", "/recon/<token>/save",                 summary.recon_save),          # Reconciliation Summary: client folder or download
+    ("GET",  "/recon/<token>/file.xlsx",            summary.recon_file),          # ... the download
     ("POST", "/k1/<token>/remove",                  summary.k1_remove),           # K-1 box → Remove
     # Verify return (web/py/pages/verify.py)
     ("POST", "/verify/<token>/run",                 verify.check_files),          # Check: the UT input screens / the 2025 return
@@ -60,11 +69,10 @@ ROUTES = [
     ("POST", "/verify/<token>/save",                verify.save_review),          # Save review (Excel): client folder or download
     ("GET",  "/verify/<token>/review.xlsx",         verify.review_file),          # ... the download
     # the K-1 pages (web/py/pages/k1.py) - <token> here is the K-1 run's own token
-    ("POST", "/k1v/files/<token>",                  k1.add_files),                # K-1s → Add K-1 PDFs…
     ("GET",  "/k1v/k1/<token>",                     k1.interpreter),              # K-1 Interpreter
-    ("POST", "/k1v/manual/<token>",                 k1.statement_amounts),        # Interpreter: statement amounts, 11 S ticks
+    # (no /k1v/manual - statement amounts - and no /k1v/add - Add to Income Summary - since 2026-12-02: K-1 Detail is
+    #  information only and the Summary's K-1 lines come from the K-1 tab)
     ("POST", "/k1v/summary",                        k1.totals),                   # Interpreter: Calculate totals
-    ("POST", "/k1v/add/<token>",                    k1.add_to_income_summary),    # Interpreter → Add to Income Summary
     ("POST", "/k1v/state/<token>",                  k1.save_state),               # Interpreter: its ticks, comments, corrections
     ("POST", "/k1v/excel",                          k1.interpreter_excel),        # Interpreter → Download Excel summary
     ("GET",  "/k1v/verify/<token>",                 k1.entry_check),              # K-1 entry check
@@ -79,6 +87,7 @@ ROUTES = [
 AUTOSAVE = {summary.save_edits, summary.confirm_edit, summary.save_added, summary.save_carry_added, summary.save_comments,
             summary.save_marks, summary.save_inventory, summary.save_invnote, summary.save_toai, summary.save_formview,
             summary.save_ut, summary.save_schc, summary.save_sche, summary.k1_remove, verify.check_files,
+            summary.manual_add, summary.manual_remove, summary.manual_lines, summary.manual_keep, summary.manual_info,
             verify.save_checklist}
 
 

@@ -8,9 +8,8 @@ from __future__ import annotations
 
 import re
 
-import pdfplumber
 
-from .pdfutil import open_pdf, page_text
+from .pdfutil import open_pdf, page_text, plumber
 
 SSN = re.compile(r"\d{3}[-\s]?\d{2}[-\s]?\d{4}")
 
@@ -62,7 +61,7 @@ def _people(path) -> list[dict]:
     people = [dict(role="Taxpayer", first="", last="", ssn="", address="", city="", phone="", email="", ein="", accounts="", other="")]
     if p1 is None:
         return people
-    with pdfplumber.open(str(path), password=pw or "") as pdf:
+    with plumber(str(path), password=pw or "") as pdf:
         page = pdf.pages[p1]
         W = page.width
         rows = _rows(page.extract_words())

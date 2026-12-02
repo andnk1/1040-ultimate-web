@@ -102,6 +102,15 @@ class Document:
     def authenticate(self, password: str) -> int:
         return int(_js.authenticate(self._id, str(password)))
 
+    # ---- fillable PDFs (core/pdfengine.py flat_bytes)
+    def filled_fields(self) -> int:
+        """How many form fields have a value - not a PyMuPDF name: pdfengine.filled_fields asks this first."""
+        return int(_js.filledFields(self._id))
+
+    def bake(self, annots: bool = True, widgets: bool = True) -> None:
+        _js.bake(self._id, bool(annots), bool(widgets))
+        self._pages = {}
+
     # ---- pages
     @property
     def page_count(self) -> int:

@@ -31,16 +31,16 @@
   {# only what's wrong shows here: missing files, work in progress not being saved, moved / unread files, K-1s changed since
      they were added. K-1s found but not added yet is not a problem (brief 2026-11-21): the K-1 box says so. #}
   {% set dn = r.docnotes or {} %}
-  {% if inv.missing or r.wip_error or not r.wip_path or r.moved or r.stuck or dn or k1.changed %}
+  {% if inv.missing or r.wip_error or not r.wip_path or r.moved or r.stuck or dn or k1.diff %}
   <div class="banner" id="probBox">
     {% if inv.missing %}<div><span class="flag">{{ inv.missing|length }} document{{ 's' if inv.missing|length != 1 }} not found</span></div>{% endif %}
     {% if r.wip_error %}<div><span class="flag">{{ r.wip_error }}</span></div>{% endif %}
-    {% if not r.wip_path %}<div id="wipLine"><span class="flag">Work in progress isn't being saved</span> (no Karbon letter or prior-year return to save it next to)
-      <button type="button" class="light small pickbtn noprint" onclick="wipFolder()">Choose a folder…</button></div>{% endif %}
+    {% if not r.wip_path %}<div id="wipLine"><span class="flag">Saved in this browser only</span> — Save as… to keep it with the client (no folder picked on the first page to save it in)
+      <button type="button" class="light small pickbtn noprint" onclick="wipSaveAs()">Save as…</button></div>{% endif %}
     {% if r.moved %}<div><span class="flag">Moved files:</span> {{ r.moved|join('; ') }}</div>{% endif %}
     {% if r.stuck %}<div><span class="flag">Not read:</span> {{ r.stuck|join('; ') }}</div>{% endif %}
-    {% if k1.changed %}<div><span class="flag">K-1s changed since added — add again</span></div>{% endif %}
     {% if dn %}<div><span class="flag">Documents changed since your work was saved:</span> {{ dn|length }} — see the Document inventory</div>{% endif %}
+    {% if k1.diff %}<div><span class="flag">K-1 lines differ from the ones added before:</span> {{ k1.diff|length }} — see the K-1 section</div>{% endif %}
   </div>
   {% endif %}
   <textarea class="cmtbox topcmt" id="clientCmt" rows="2" placeholder="Return Comments">{{ r.comments.client or '' }}</textarea>
@@ -73,25 +73,32 @@
     </div>
   </details>
 
-  {# ------------------------------------------------ K-1s: the K-1 section opens in its own tab; nothing counts until "Add to Income Summary" there #}
+  {# ------------------------------------------------ K-1s: their lines come from the K-1 1065 tab of the Document inventory, on every drawing
+       (brief 2026-11-24, step 2) - nothing to add, nothing that goes stale #}
   <details class="card" id="k1box">
     <summary class="cardhead"><span><span class="arrow">▶</span>K-1s</span>
-      <span class="sub">{% if k1.pkg %}{{ k1.pkg.n }} K-1{{ 's' if k1.pkg.n != 1 }} added {{ k1.when }}{% if k1.changed %} · <span class="flag">changed since added — add again</span>{% endif %}
-        {%- elif k1.found %}<b>K-1 documents found, review K-1's tab</b>{% else %}no K-1s{% endif %}</span></summary>
+      <span class="sub">{% if k1.pkg %}{{ k1.pkg.n }} K-1{{ 's' if k1.pkg.n != 1 }} on the Income Summary, from the K-1 1065 tab
+        {%- elif k1.found %}<b>K-1 documents found, review the K-1 tab</b>{% else %}no K-1s{% endif %}
+        {%- if k1.diff %} · <span class="flag">changed since added before</span>{% endif %}</span></summary>
     <div class="cardbody">
-      {% if k1.files %}<p class="note">{{ k1.files|join(' · ') }}</p>{% endif %}
-      {# the K-1 entry check has no button: it moves to Verify return (its page still works until then - BUILD_NOTES) #}
-      <div class="btnrow noprint">
-        <a class="btn" href="/k1v/?for={{ token }}" target="_blank">Open K-1 Tab</a>
-        {% if k1.pkg %}<button type="button" onclick="k1Remove()">Remove</button>{% endif %}
-      </div>
+      {# The K-1 section (brief K-1s as documents, step 5 - 2026-12-01): the K-1s are documents. Their numbers are changed on the
+         K-1 1065 / K-1 1120-S tabs of the Document inventory; K-1 UT and K-1 Detail open in the K-1 browser tab. The K-1s page
+         and "Open K-1 Tab" went; K-1 PDFs are added with the inventory's Add more documents…. #}
+      {% if k1.cols %}<table class="v k1list"><tr><th>K-1</th><th>Form</th><th>Verified in the K-1 tab</th></tr>
+        {% for c in k1.cols %}<tr><td><a href="#" class="k1col" data-col="{{ c.id }}" title="Open its column on the K-1 tab">{{ c.name }}</a></td>
+          <td>{{ c.form }}</td><td>{{ '✓' if c.verified else '' }}</td></tr>{% endfor %}</table>{% endif %}
+      {% if k1.carried %}<p class="note">Work saved before on K-1 UT / K-1 Verification (corrections, statement amounts, 11 S,
+        11 ZZ, Count / Don't count) was moved into the K-1 tab for {{ k1.carried }} K-1{{ 's' if k1.carried != 1 }}.</p>{% endif %}
+      {% if k1.diff %}<div class="banner" id="k1diff"><b>The K-1 lines added to the Income Summary before differ from the K-1 tab's:</b>
+        <ul>{% for name, was, now in k1.diff %}<li>{{ name }}: was {{ '{:,.0f}'.format(was) if was is not none else 'not there' }},
+          now {{ '{:,.0f}'.format(now) if now is not none else 'not there' }}</li>{% endfor %}</ul>
+        The Income Summary now shows the K-1 tab's amounts. Check them, then
+        <button type="button" class="light small pickbtn noprint" onclick="k1Forget()">Forget the lines added before</button></div>{% endif %}
+      {% if k1.token %}<div class="btnrow noprint">
+        <a class="btn" href="/k1v/prep/{{ k1.token }}">K-1 UT</a> <a class="btn" href="/k1v/k1/{{ k1.token }}?form=1065">K-1 Detail</a>
+      </div>{% endif %}
     </div>
   </details>
-  <script>
-  function k1Remove() {
-    fetch('/k1/{{ token }}/remove', {method: 'POST'}).then(() => { try { sessionStorage.setItem('scrollY', scrollY); } catch (e) {} reloadPage(); });
-  }
-  </script>
 
   {# ------------------------------------------------ income summary (full width) #}
   {% macro inp(v, kind, d) -%}
@@ -99,7 +106,7 @@
   <input class="amt cyin{{ ' locked' if d.lock }}" data-kind="{{ kind }}" data-read="{{ ('%.2f' % (d['read_' ~ kind] if d.edited else v)) if (d['read_' ~ kind] if d.edited else v) is not none else '' }}"
          data-v="{{ '%.2f' % v if v is not none else '' }}" data-shown="{{ '{:,.0f}'.format(v) if v is not none else '' }}"
          value="{{ '{:,.0f}'.format(v) if v is not none else '' }}"
-         {%- if d.lock %} readonly data-lock="{{ d.lock }}" title="Read from the document — change it on {{ d.lock }}"{% endif %}>
+         {%- if d.lock %} readonly data-lock="{{ d.lock }}" data-col="{{ d.k1col or ((d.did ~ '#') if d.did else '') }}" title="Read from the document — change it on {{ d.lock }}"{% endif %}>
   {%- endmacro %}
   {% macro secrows(sections, fitcol=True) -%}
         {% for s in sections %}
@@ -108,7 +115,7 @@
           {% for d in s.rows %}
           {% if d.added %}
           <tr class="docrow added{{ ' invrow' if d.inv }}" data-sec="{{ s.key }}" data-id="{{ d.id }}" data-live="1" data-added="1"{% if d.inv %} data-inv="1"{% endif %}>
-            <td><span class="rowck"><input type="checkbox" data-mk="inc|{{ d.id }}" title="Reviewed" {{ 'checked' if r.marks.get('inc|' ~ d.id) }}></span><input class="txt docin" value="{{ d.doc }}" placeholder="Document / description"{{ ' readonly' if d.inv }}></td><td class="n"></td>
+            <td><span class="rowck"><input type="checkbox" data-mk="inc|{{ d.id }}" title="Reviewed" {{ 'checked' if r.marks.get('inc|' ~ d.id) }}></span>{% if not d.inv %}<span class="namex"><input class="txt docin" value="{{ d.doc }}" placeholder="Document / description"><button type="button" class="plus rowdel noprint" title="Remove this line">×</button></span>{% else %}<input class="txt docin" value="{{ d.doc }}" placeholder="Document / description" readonly>{% endif %}</td><td class="n"></td>
             <td class="n doccol"></td>
             <td class="n"><input class="amt cyin" data-kind="cy" data-read="" data-v="{{ '%.2f' % d.cy if d.cy is not none else '' }}" data-shown="{{ '{:,.0f}'.format(d.cy) if d.cy is not none else '' }}" value="{{ '{:,.0f}'.format(d.cy) if d.cy is not none else '' }}"{{ ' readonly' if d.inv }}></td>
             {% if not fitcol %}<td class="n"></td>{% endif %}{% if fitcol %}<td class="n">{% if not d.inv %}<input class="amt cyin" data-kind="fit" data-read="" data-v="{{ '%.2f' % d.fit if d.fit is not none else '' }}" data-shown="{{ '{:,.0f}'.format(d.fit) if d.fit is not none else '' }}" value="{{ '{:,.0f}'.format(d.fit) if d.fit is not none else '' }}">{% endif %}</td>{% endif %}
@@ -314,9 +321,9 @@
 
   <div class="bar noprint">
     <a class="btn alt" href="/">← New run</a>
-    <button type="button" class="alt" onclick="window.print()">Print Page</button>
-    <a class="btn alt" href="/income/{{ token }}/excel" onclick="return dlExcel(this)">Income and Deduction Summary (Excel)</a>
+    <button type="button" class="alt" onclick="saveRecon()">Reconciliation Summary</button> <span id="reconMsg" class="note"></span>
     <button type="button" class="pickbtn" onclick="saveWip()">Save work in progress</button> <span id="wipMsg" class="note"></span>
+    <a class="smalllink noprint" href="/wip/{{ token }}/download" title="The work in progress as a download - a manual backup">Download WIP</a>
     <a class="btn" href="/verify/{{ token }}">Verify Data Entry →</a>
   </div>
   <script>
@@ -326,7 +333,7 @@
     await new Promise(r => setTimeout(r, 700));
     const j = await (await fetch('/wip/{{ token }}/save', {method: 'POST'})).json();
     if (j.ok) m.textContent = 'Saved ' + j.at + ' — ' + j.file + ' (in ' + j.folder + ')';
-    else { m.textContent = j.error || "Couldn't save."; if (j.nofolder) wipFolder(); }
+    else { m.textContent = j.error || "Couldn't save."; if (j.nofolder) wipSaveAs(); }
   }
   </script>
   <p class="disclaimer">Internal preparer aid. Contains client data — internal use only. Federal only.</p>
@@ -363,12 +370,17 @@ let lockT;
 function lockWarn(el) {
   let tip = document.getElementById('lockTip');
   if (!tip) { tip = document.createElement('div'); tip.id = 'lockTip'; tip.className = 'locktip'; document.body.appendChild(tip); }
-  tip.textContent = 'Read from the document — change the amount on ' + el.dataset.lock + '.';
+  tip.textContent = 'Read from the document — change the amount on ' + el.dataset.lock + '. ';
+  if (el.dataset.col && window.fvOpenCol) {                  // a link to that document's (K-1's) column on its form tab
+    const a = document.createElement('a'); a.href = '#'; a.textContent = 'Open it';
+    a.onclick = ev => { ev.preventDefault(); tip.style.display = 'none'; window.fvOpenCol(el.dataset.col); };
+    tip.appendChild(a);
+  }
   const b = el.getBoundingClientRect();
   tip.style.top = (window.scrollY + b.bottom + 4) + 'px';
   tip.style.left = Math.max(8, window.scrollX + b.right - 340) + 'px';
   tip.style.display = 'block';
-  clearTimeout(lockT); lockT = setTimeout(() => { tip.style.display = 'none'; }, 3500);
+  clearTimeout(lockT); lockT = setTimeout(() => { tip.style.display = 'none'; }, 6000);
 }
 document.addEventListener('keydown', e => {
   if (e.target.classList && e.target.classList.contains('locked') && !['Tab', 'Shift', 'Escape'].includes(e.key)) lockWarn(e.target);
@@ -403,13 +415,29 @@ document.addEventListener('change', e => {
   if (!e.target.matches || !e.target.matches('input.recvok')) return;
   e.target.closest('tr').classList.toggle('vok', e.target.checked); saveComments();
 });
-async function wipFolder() {
-  const j = await (await fetch('/wip/{{ token }}/folder', {method: 'POST'})).json();
+// Save as… (no folder picked on the first page): Chrome's save window; the work is then saved into that file after every change
+// the K-1 section: a K-1's name opens its column on the K-1 tab; "Forget the lines added before" drops the old K-1 package
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a.k1col'); if (!a) return;
+  e.preventDefault(); if (window.fvOpenCol) window.fvOpenCol(a.dataset.col);
+});
+async function k1Forget() { await fetch('/k1/{{ token }}/remove', {method: 'POST'}); reloadPage(); }
+async function wipSaveAs() {
+  const j = await (await fetch('/wip/{{ token }}/saveas', {method: 'POST', body: JSON.stringify({name: {{ wip_name|tojson }}})})).json();
   const line = document.getElementById('wipLine'); if (!line) return;
   if (j.saved) { line.remove(); const b = document.getElementById('probBox'); if (b && !b.textContent.trim()) b.remove(); }   // saved now: nothing wrong
-  else if (j.error) line.textContent = j.error;
+  else if (j.error) { const f = line.querySelector('.flag'); if (f) f.textContent = j.error; }
 }
 function dlExcel(a) { recalc(true); setTimeout(() => { goTo(a.href); }, 300); return false; }
+// Reconciliation Summary (Excel, core/recon.py): what is typed is saved first; into the client folder, else a download
+async function saveRecon() {
+  const m = document.getElementById('reconMsg'); m.textContent = 'Making the workbook…';
+  try { recalc(true); } catch (e) {}
+  await new Promise(r => setTimeout(r, 300));
+  const j = await (await fetch(`/recon/${TOKEN}/save`, {method: 'POST'})).json();
+  if (j.download) { goTo(j.download); m.textContent = 'Downloaded: ' + j.file; return; }
+  m.textContent = j.error ? j.error : 'Saved: ' + j.saved;
+}
 const num = v => { if (v === undefined || v === null || v === '') return 0; const n = parseFloat(String(v).replace(/[$,\s]/g, '').replace(/^\((.*)\)$/, '-$1')); return isNaN(n) ? 0 : n; };
 
 // ---------- income summary: typed-over amounts + Recalculate
@@ -508,6 +536,13 @@ function reconfirm(btn) {
     .then(() => btn.closest('.stale').remove());
 }
 let addN = 0;
+// × on a line added with +: the line goes (the totals and the saved lines follow)
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('button.rowdel'); if (!b) return;
+  const tr = b.closest('tr'), nx = tr.nextElementSibling;
+  if (nx && nx.classList.contains('addwarn')) nx.remove();          // its warning goes with it
+  tr.remove(); recalc(true);
+});
 function addLine(sec) {
   const tot = document.querySelector(`table.inc tr[data-tot="${sec}"]`);
   const before = document.querySelector(`table.inc tr[data-redsec="${sec}"]`) || tot;
@@ -516,11 +551,16 @@ function addLine(sec) {
   tr.dataset.id = 'add|' + sec + '|' + Date.now() + '_' + (addN++);
   const ded = tot.closest('table').id === 'dedTable';
   const blk = tot.closest('tbody'); if (blk) blk.classList.remove('empty');
-  tr.innerHTML = `<td><input class="txt docin" placeholder="Document / description"></td><td class="n"></td><td class="n doccol"></td>
+  tr.innerHTML = `<td><span class="namex"><input class="txt docin" placeholder="Document / description"><button type="button" class="plus rowdel noprint" title="Remove this line">×</button></span></td><td class="n"></td><td class="n doccol"></td>
     <td class="n"><input class="amt cyin" data-kind="cy" data-read=""></td>
     ${ded ? '<td class="n"></td>' : '<td class="n"><input class="amt cyin" data-kind="fit" data-read=""></td>'}
     <td class="note"><input class="txt notein" placeholder="Comment"></td>`;
   before.parentNode.insertBefore(tr, before);
+  // a + line is checked against UltraTax for its amount and withholding only, and is not in the UT data entry export (2026-12-02)
+  const warn = document.createElement('tr');
+  warn.className = 'addwarn noprint';
+  warn.innerHTML = `<td colspan="${tr.children.length}"><span class="note warnnote">For a W-2, 1099 or K-1, add it on the form's tab instead (Document inventory → its tab → + Add document). Then every box is verified and goes to the UT export; here only the amount and withholding are checked.</span></td>`;
+  before.parentNode.insertBefore(warn, before);
   tr.querySelector('.docin').focus();
   recalc(true);
 }

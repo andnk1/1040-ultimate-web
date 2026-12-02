@@ -16,7 +16,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from core import runcheck
+from core import formview, runcheck
 from core.inventory import ROUTE_LBL
 from core.pl import MAP_LINES as PL_MAP_LINES, book_tax_csv, other_expenses_csv, read_pl, workpaper_csv
 from core.py_return import SCHC_LINES, SCHE_LINES
@@ -42,7 +42,13 @@ def show(token: str):
         "summary.html", r=r, token=token, ROUTE_LBL=ROUTE_LBL, inc=inc, ded=ded, MAPL=PL_MAP_LINES, k1=runcheck.k1_status(r),
         invrows=invrows, INV_SECS=runcheck.INV_SECS, fv=runcheck.form_view_data(r, inc, invrows, ded),
         SCHC=list(SCHC_LINES.items()), schc_json=json.dumps(r["schc"]),
-        SCHE=list(SCHE_LINES.items()), sche_json=json.dumps(r.get("sche") or [])))
+        SCHE=list(SCHE_LINES.items()), sche_json=json.dumps(r.get("sche") or []), wip_name=_wip_name(r)))
+
+
+def _wip_name(r: dict) -> str:
+    """The work-in-progress file's name, offered in Save as… (the same name as when it is saved in a folder)."""
+    from core import wip as wip_mod
+    return wip_mod.label(r) + ".json"
 
 
 def schedule_e_template(token: str | None = None):
@@ -207,6 +213,29 @@ def wip_folder(token: str, sent: dict):
     return data(dict(saved=saved, error=r.get("wip_error")))
 
 
+def wip_download(token: str):
+    """Download WIP (Lady, 2026-11-30): the work in progress as a normal download, named like the work's file - a manual
+    backup, whether or not the work has a place to be saved."""
+    from core import wip as wip_mod
+    from . import wip_text
+    r = get_run(token)
+    return file(wip_text(r), wip_mod.label(r) + ".json", "application/json")
+
+
+def wip_saveas(token: str, sent: dict):
+    """Save as… (the Summary, when no folder was picked on the first page to save the work in - 2026-11-26): the page opens
+    Chrome's save window first and sends {"file": its place on the in-memory drive} - or {"cancelled": true}. From then on the
+    work in progress is saved into that file after every change. (Chrome gives the app that one file only, not its folder:
+    the K-1 work file and the Excel files can't be written next to it - those are downloaded.)"""
+    r = get_run(token)
+    if (sent or {}).get("cancelled") or not (sent or {}).get("file"):
+        return data(dict(cancelled=True, error=(sent or {}).get("error", "")))
+    r["wip_path"] = sent["file"]
+    r["wip_bak_done"] = True                           # Chrome's Save as… window has already asked before replacing a file
+    saved = save_work(r)
+    return data(dict(saved=saved, file=Path(sent["file"]).name, at=r.get("wip_saved"), error=r.get("wip_error")))
+
+
 # ---------------------------------------------------------------- form tabs (W2, 1098-M) and the UT summary
 def save_formview(token: str, form: str, sent: dict):
     """Form view corrections: {"<doc id>#<form index>": {row key: value}} - the whole form's set (parsed values stay as read)."""
@@ -214,6 +243,64 @@ def save_formview(token: str, form: str, sent: dict):
     if not isinstance(r.get("formview"), dict):
         r["formview"] = {}
     r["formview"][form] = {k: v for k, v in (sent or {}).items() if isinstance(v, dict) and v}
+    return data({"ok": True})
+
+
+def formview_export(token: str, form: str):
+    """A form tab's "Export for UT data entry": every form of that type, with the tab's corrections, as the CSV the separate
+    UT Data Entry app reads (core/formexport.py; format design/ut_export_format.md). Named "UT data entry <tab> <year> -
+    <client>.csv"."""
+    from core import formexport
+    r = get_run(token)
+    if not formexport.can_export(form):
+        raise NotFound("No export for this tab.")
+    label = dict(formview.TABS).get(form, form)
+    order = [d["key"] for d in runcheck.inventory_rows(r) if not d["free"]]
+    name = f"UT data entry {label} {r.get('wip_year') or r.get('cy_year') or ''} - {_safe_name(r.get('client') or 'Client')}.csv"
+    return file(formexport.export_csv(r, form, order), name.replace("  ", " "), "text/csv")
+
+
+# ---------------------------------------------------------------- documents typed by hand (core/manual.py, 2026-12-02)
+def manual_add(token: str, sent: dict):
+    """+ Add document / + Add form on the form tabs: a new typed document {family, issuer, ein, who, ssn4} -> its id."""
+    from core import manual
+    sent = sent or {}
+    try:
+        m = manual.add(get_run(token), sent.get("family") or "", sent.get("issuer") or "", sent.get("ein") or "",
+                       sent.get("who") or "", sent.get("ssn4") or "")
+    except ValueError as e:
+        return data({"ok": False, "error": str(e)})
+    return data({"ok": True, "id": m["id"] + "#0", "family": m["family"]})
+
+
+def manual_remove(token: str, sent: dict):
+    """× on a typed document's column (or Replace with the read one): the document and its values go."""
+    from core import manual
+    manual.remove(get_run(token), (sent or {}).get("id", "").split("#")[0])
+    return data({"ok": True})
+
+
+def manual_lines(token: str, sent: dict):
+    """+ line on a typed document: the boxes chosen are shown in its column."""
+    from core import manual
+    sent = sent or {}
+    manual.add_lines(get_run(token), (sent.get("id") or "").split("#")[0], list(sent.get("keys") or []))
+    return data({"ok": True})
+
+
+def manual_info(token: str, sent: dict):
+    """A typed document's details, typed at the top of its column: {id, field (issuer / ein / who / ssn4), value}."""
+    from core import manual
+    sent = sent or {}
+    manual.set_info(get_run(token), (sent.get("id") or "").split("#")[0], sent.get("field") or "", sent.get("value") or "")
+    return data({"ok": True})
+
+
+def manual_keep(token: str, sent: dict):
+    """The replace offer answered Keep both."""
+    from core import manual
+    sent = sent or {}
+    manual.keep_both(get_run(token), (sent.get("id") or "").split("#")[0], sent.get("other") or "")
     return data({"ok": True})
 
 
@@ -332,6 +419,39 @@ def income_excel(token: str):
     name = r.get("client") or "Client"
     content = income_xlsx(inc, name, ded, runcheck.inventory_export(r))
     return file(content, f"Income Summary {inc['cy_year'] or ''} - {name}.xlsx", XLSX)
+
+
+# ---------------------------------------------------------------- Reconciliation Summary (Excel) - core/recon.py
+def _recon(r) -> tuple:
+    """(file name, the workbook): "Reconciliation Summary <year> - <client>.xlsx"."""
+    from core import k1tab
+    from core.recon import recon_xlsx
+    inc, ded = runcheck.summaries(r)
+    name = r.get("client") or "Client"
+    order = [d["key"] for d in runcheck.inventory_rows(r) if not d["free"]]
+    content = recon_xlsx(r, inc, ded, runcheck.inventory_export(r), k1tab.columns(r, order), name)
+    return f"Reconciliation Summary {inc.get('cy_year') or ''} - {_safe_name(name)}.xlsx", content
+
+
+def recon_save(token: str, sent: dict | None = None):
+    """Reconciliation Summary: written into the work-in-progress folder when Chrome lets the app write there (like the review
+    Excel), otherwise the page downloads it (recon_file)."""
+    from . import shown_folder, writable_folder, write_out
+    r = get_run(token)
+    name, content = _recon(r)
+    folder = writable_folder(r)
+    if not folder:
+        return data(dict(download=f"/recon/{token}/file.xlsx", file=name))
+    out = Path(folder) / name
+    out.write_bytes(content)
+    write_out(str(out))
+    return data(dict(saved=shown_folder(str(out)) + "/" + name))
+
+
+def recon_file(token: str):
+    """The Reconciliation Summary as a download."""
+    name, content = _recon(get_run(token))
+    return file(content, name, XLSX)
 
 
 def k1_remove(token: str, sent: dict | None = None):

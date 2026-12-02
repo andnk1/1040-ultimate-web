@@ -127,7 +127,8 @@ class Client:
             from core import runcheck
             docs = [d["path"] for d in __import__("json").loads(data.get("docs") or "[]") if d.get("on", True)]
             form = {k: data.get(k, "") for k in ("pyret", "karbon", "clientsum", "utscreens", "wip")}
-            r = open_run(runcheck.run(form, docs, work_dir=_work() / "accounts"))
+            # (the case folder = the client folder added with Add a folder… in the app: the client's name in the work's name)
+            r = open_run(runcheck.run(form, docs, work_dir=_work() / "accounts", client_folder=Path(docs[0]).parent.name if docs else ""))
             rep = Reply(dict(kind="html", status=302, body="", filename=""))
             rep.headers["Location"] = f"/summary/{r['token']}"
             return rep
@@ -158,7 +159,7 @@ def run_case(case: Path, roles: dict, add_k1: bool = True) -> dict:
     docs = [str(case / n) for n, r in roles.items() if r == "Document" and (case / n).is_file()]
     form = dict(pyret=pick("Prior-year return"), karbon="", clientsum="", utscreens=pick("UT input screens"), wip="")
     try:
-        r = runcheck.run(form, docs, work_dir=_work() / "accounts")
+        r = runcheck.run(form, docs, work_dir=_work() / "accounts", client_folder=case.name)   # as Add a folder… on the case
     except runcheck.Problem as e:
         raise RuntimeError(f"Run check failed for {case.name}: {e}") from e
     k1 = []
@@ -500,6 +501,47 @@ def write_key(path: Path, roles: dict, data: dict, existing: dict | None = None,
 # new way before comparing, so only real mismatches show. Each is listed in design/conversion_plan.md as well.
 #   2026-11-17  Income and Deduction Summary (and its Excel): a document's name only - the archive showed
 #               "<issuer> — <name>" when the issuer wasn't already in the name (core/income.py _disp).
+# ---------------------------------------------------------------- intended difference 2026-11-25: K1-2 read box by box
+# The archive read the UT print's K1-2 (K-1 Current Income) screens like any screen (amounts with a comma only, all as "K-1"),
+# so a K-1's interest of 1 was "not entered". Now they are read box by box (core/utscreens.py k1_current_income): the lines
+# matched to a K1-2 entry take today's result; everything else is compared as before.
+def k12_lines(r: dict) -> set:
+    """The UT check "What" texts of the lines matched to a K1-2 entry today."""
+    if not r.get("ut_scr"):
+        return set()
+    import core.formview as fv
+    from core.runcheck import summaries
+    from core.utscreens import doc_verify
+    inc, _ = summaries(r)
+    ut = doc_verify(inc, fv.effective_docs(r), r["ut_scr"], r.get("sche"), r.get("schc"))
+    return {f'{l["group"]} · {l["doc"]} · {l["box"]}' for l in ut["lines"] if "K1-2 ·" in (l.get("ut_ref") or "")}
+
+
+def apply_k12_ut_check(expected: list, now: list, lines: set) -> list:
+    """The UT check sheet as the archive read it, with the K1-2 lines' results as they are today and the archive's
+    "UT entry with no document · K1-2 …" rows that are matched today left out."""
+    now_by = {(f, w): v for f, _, w, v in now}
+    out = []
+    for e in expected:
+        if e["what"].startswith("UT entry with no document · K1-2") and (e["file"], e["what"]) not in now_by:
+            continue
+        if e["what"] in lines and (e["file"], e["what"]) in now_by:
+            e = dict(e, expected=now_by[(e["file"], e["what"])])
+        out.append(e)
+    return out
+
+
+def apply_k12_review(expected: dict, now: dict) -> dict:
+    """The verify page's review Excel: its "UT input check" rows that show a K1-2 entry today take today's row (the archive
+    left those cells blank / "not entered"); the rest as the archive had it."""
+    exp_rows = (((expected.get("review") or {}).get("cells") or {}).get("UT input check"))
+    now_rows = (((now.get("review") or {}).get("cells") or {}).get("UT input check"))
+    if not exp_rows or not now_rows or len(exp_rows) != len(now_rows):
+        return expected
+    rows = [n if any("K1-2" in str(c) for c in n) else e for e, n in zip(exp_rows, now_rows)]
+    return dict(expected, review=dict(expected["review"], cells=dict(expected["review"]["cells"], **{"UT input check": rows})))
+
+
 def label_changes(r: dict) -> list:
     """[(the archive's label, today's label)] for this run's documents (longest first, so a longer label is replaced whole)."""
     pairs = []
@@ -575,7 +617,10 @@ def check_reference(case: Path) -> dict:
         for name, fn in SHEETS:
             expected = [dict(file=f, form="" if n in (None, "") else str(n), what=w, expected=v, checked="")
                         for f, n, w, v in ref["sheets"].get(name, [])]
-            diffs = compare(expected, fn(r), label_changes(r))
+            now_rows = fn(r)
+            if name == "UT check":                               # intended difference 2026-11-25 (K1-2 box by box)
+                expected = apply_k12_ut_check(expected, now_rows, k12_lines(r))
+            diffs = compare(expected, now_rows, label_changes(r))
             out["sheets"].append(dict(name=name, rows=len(expected), checked=0,
                                       differences=[[str(v) for v in d] for d in diffs]))
             out["ok"] = out["ok"] and not diffs
@@ -583,6 +628,10 @@ def check_reference(case: Path) -> dict:
             if name not in (ref.get("pages") or {}):
                 continue
             expected = apply_label_changes(_scenario().normalize(ref["pages"][name]), label_changes(r))  # same rules both sides
+            if name == "verify":                                  # intended difference 2026-11-25 (K1-2 box by box)
+                expected = apply_k12_review(expected, now)
+            if name == "k1_pages":                                # intended difference 2026-12-01 (K-1 UT read-only)
+                expected, now = apply_k1ut_step3(expected, now)
             diffs = _scenario().differences(expected, now)
             out["sheets"].append(dict(name=f"Page: {name}", rows=1, checked=0,
                                       differences=[["changed", "", "", d, "", ""] for d in diffs]))
@@ -616,7 +665,7 @@ def _more_after_edits(r: dict, sc) -> dict:
     pl.write_text(sc.PL_CSV, encoding="utf-8")
     sc.more_edits(r, post, str(pl))
     dl = sc.downloads(r, get)
-    post("/k1/{token}/remove", {})
+    # (the K-1 box's Remove is gone since 2026-11-24 - the K-1 lines come from the K-1 tab - so the check no longer clicks it)
     inc, ded = runcheck.summaries(r)
     return dict(summary_more=sc.normalize(dict(work=wip_mod.snapshot(r), income=inc, deductions=ded, downloads=dl)))
 
@@ -643,7 +692,7 @@ def pages_after_edits(case: Path, roles: dict, r: dict) -> dict:
     pick = lambda role: next((str(case / n) for n, x in roles.items() if x == role and (case / n).is_file()), "")
     docs = [str(case / n) for n, x in roles.items() if x == "Document" and (case / n).is_file()]
     form = dict(pyret=pick("Prior-year return"), karbon="", clientsum="", utscreens=pick("UT input screens"), wip=str(wp))
-    r2 = open_run(runcheck.run(form, docs, work_dir=_work() / "accounts"))
+    r2 = open_run(runcheck.run(form, docs, work_dir=_work() / "accounts", client_folder=case.name))
     inc2, ded2 = runcheck.summaries(r2)
     out["summary_reopened"] = sc.normalize(dict(work=wip_mod.snapshot(r2), income=inc2, deductions=ded2))
     out["k1_pages"] = sc.normalize(k1_pages_after_edits(case, roles))
@@ -703,7 +752,33 @@ def k1_pages_after_edits(case: Path, roles: dict) -> dict:
     def as_file(rep):
         assert rep["kind"] == "file", rep
         return rep["filename"], rep["body"]
+    def k1tab_edit(pg, change):            # a correction in the K-1 1065 tab, the page's way (the tab's whole set sent again)
+        from core import k1tab
+        _, run = k1runs.run_for(r["token"])
+        col = k1tab.for_k1ut(r, run)["cols"][pg]
+        cur = {k: dict(v) for k, v in ((r.get("formview") or {}).get("k1065") or {}).items()}
+        cur.setdefault(col, {}).update(change)
+        reply("POST", "/formview/{token}/k1065", cur)
     return _scenario().k1_pages(r, k1runs, lambda url: page("GET", url.format(token=r["token"]))["status"],
                                 lambda url, body: reply("POST", url, body)["body"], lambda url: as_file(reply("GET", url)),
-                                lambda url, body: as_file(reply("POST", url, body)), runcheck.summaries)
+                                lambda url, body: as_file(reply("POST", url, body)), runcheck.summaries, k1tab=k1tab_edit)
+
+
+def apply_k1ut_step3(expected: dict, now: dict) -> tuple:
+    """Intended difference 2026-12-01 (brief K-1s as documents, step 3 - design/conversion_plan.md): K-1 UT is read-only for
+    numbers. The scenario's corrected amount and statement amount are made in the K-1 tab in this app (the same values), so
+    K-1 UT's page data (its rows now come from the tab), the K-1 UT box corrections kept in the K-1 run's state (pcorr: none
+    here) and the package the old "Add to Income Summary" built (it carried those box corrections; the Summary hasn't read it
+    since step 2, and step 4 removes Add) are left out of the comparison; the exports (CSV, by-hand list, entry check and its
+    Excel) are still compared."""
+    def cut(v):
+        v = dict(v or {})
+        v.pop("k1_ut", None)
+        v.pop("after_add", None)
+        v.pop("add", None)                # 2026-12-02: this app has no Add to Income Summary / statement amounts addresses
+        v.pop("manual", None)
+        if isinstance(v.get("state"), dict):          # (+ "items": K-1 Detail's ticks the scenario sent with the old Add - 2026-12-02)
+            v["state"] = {k: x for k, x in v["state"].items() if k not in ("pcorr", "items")}
+        return v
+    return cut(expected), cut(now)
 

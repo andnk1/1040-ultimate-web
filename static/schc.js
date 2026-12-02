@@ -77,6 +77,14 @@ function scRow(b, k, o, m) {
   const extra = k === '30' ? `<div class="ho-off" id="hoNote">${o.hoNote}</div>` : '';
   return `<tr${CALC.has(k) ? ' class="tot"' : ''}><td class="b">${k}</td><td>${label}${extra}</td><td class="n note">${py !== null ? fmt(py) : ''}</td>${cy}</tr>`;
 }
+// the reviewed ✓: the "This year" column light green, header to the last row (display only)
+function tintSchC() {
+  if (!window.tintColumns) return setTimeout(tintSchC, 0);          // (static/ui.js loads after this file)
+  const tb = document.querySelector('#schcBox .sccol table.sct'); if (!tb) return;
+  const b = tb.querySelector('tr.tickrow input[type=checkbox]');
+  tintColumns(tb, [false, b && b.checked], 2);
+}
+document.addEventListener('change', e => { if (e.target.closest && e.target.closest('#schcBox tr.tickrow')) tintSchC(); });
 function tickRow(b) {                      // reviewed ✓ (kept with the work in progress, listed in the Save review Excel)
   const k = ('schc|' + (b.name || (b.pl && b.pl.company) || 'Business ' + (CUR + 1))).replace(/"/g, '&quot;');
   return `<tr class="tickrow"><td></td><td class="note">Reviewed ✓</td><td></td>
@@ -128,6 +136,7 @@ function render() {
       <button type="button" onclick="calculateSchC()">Calculate</button>
       <span id="calcMsg" class="note">${CALC_MSG}</span> <span id="plMsg" class="note"></span></div>${err}
     <div class="${b.pl ? 'plgrid' : ''}">${b.pl ? `<div class="plcol">${plTable(b)}</div>` : ''}<div class="sccol">${scTable(b)}</div></div>`;
+  tintSchC();
 }
 function refresh() {                       // totals and soft (mapped) amounts, without redrawing the boxes
   const b = BIZ[CUR], o = calc(b), m = mapped(b), on = has(b);

@@ -8,6 +8,7 @@ Password rules (same as PDF_Mask\\k1_summary.py), tried in order:
 """
 from __future__ import annotations
 
+import io
 import re
 from pathlib import Path
 
@@ -40,6 +41,14 @@ def open_pdf(path, extra_passwords=None):
             return doc, pw
     doc.close()
     raise ValueError("password")
+
+
+def plumber(path, **kw):
+    """pdfplumber.open(path, **kw) for a reader - of a flattened copy in memory when the PDF is a filled-in fillable form
+    (pdfplumber doesn't see what was typed into form fields; core/pdfengine.py flat_bytes), else of the file as it is."""
+    import pdfplumber
+    data = pdfengine.flat_bytes(path, kw.get("password") or None)
+    return pdfplumber.open(io.BytesIO(data)) if data else pdfplumber.open(path, **kw)
 
 
 def page_text(doc, i: int) -> str:

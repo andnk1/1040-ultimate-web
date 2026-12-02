@@ -13,13 +13,14 @@
 </style>
 </head>
 <body>
-<!-- The K-1 tab: the K-1s, K-1 Verification and K-1 UT of one client, opened from the Summary (K-1 box → Open K-1 Tab).
+<!-- The K-1 tab: K-1 UT and K-1 Detail of one client, opened from the K-1 1065 tab of the Document inventory or the Summary's
+     K-1 section (the K-1s page went on 2026-12-01 - brief K-1s as documents, step 5).
      It has no Python of its own: the 1040 Ultimate tab that opened it (window.opener) draws every page and does every save -
      one Python, one set of documents (web/index.html, u1040.k1). The address keeps the page shown (#/k1v/...), so a refresh
      (F5) shows it again. -->
 <div class="wrap narrow hidden" id="gone">
   <h1>K-1s</h1>
-  <div class="error">The 1040 Ultimate tab was closed or reloaded — open the K-1 tab again from the Summary (K-1 box → Open K-1 Tab).</div>
+  <div class="error">The 1040 Ultimate tab was closed or reloaded — open K-1 UT or K-1 Detail again from the Summary (the K-1 section, or the K-1 1065 tab of the Document inventory).</div>
   <p class="note">Nothing saved is lost: the K-1 work file is written after each change.</p>
 </div>
 <iframe id="page" title="K-1s"></iframe>
@@ -35,7 +36,7 @@
   let currentUrl = decodeURIComponent(location.hash.slice(1));
   // what the 1040 Ultimate tab checks before it reuses this tab (web/index.html openK1Tab): the client's K-1s page this tab
   // was opened on (kept for a refresh, when the address may be another K-1 page)
-  let home = currentUrl.startsWith("/k1v/?for=") ? currentUrl.split("&")[0] : "";
+  let home = currentUrl.startsWith("/k1v/") ? currentUrl : "";      // the page it was opened on (K-1 UT / K-1 Detail)
   try { if (home) sessionStorage.setItem("k1tab-home", home); else home = sessionStorage.getItem("k1tab-home") || ""; } catch (e) { /* none */ }
   window.K1TAB = { session: SESSION, home };
 
@@ -130,7 +131,12 @@
     go(url) {                                          // (no await before window.open: the click must still count)
       const m = main();
       if (!m) return gone();
-      if (url === "/" || url.startsWith("/summary/")) return toMain();
+      if (url === "/" || url.startsWith("/summary/")) {
+        // K-1 UT's "Change in the K-1 tab" (/summary/<run>?col=<column>): the 1040 tab opens that K-1's column (step 3)
+        const col = new URLSearchParams(url.split("?")[1] || "").get("col");
+        if (col) m.openCol(col);
+        return toMain();
+      }
       if (url.startsWith("/open?")) return m.showDocument(window.open("", m.docTabName(url)), url, ui);
       return open(url);
     },

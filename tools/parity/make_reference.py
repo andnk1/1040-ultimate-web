@@ -75,7 +75,7 @@ pl = Path(tempfile.mkdtemp()) / "Demo P&L.csv"
 pl.write_text(scenario.PL_CSV, encoding="utf-8")
 scenario.more_edits(r, post, str(pl))
 dl = scenario.downloads(r, get)
-post("/k1/{token}/remove", {})
+# (no K-1 box Remove any more - 2026-11-24, brief K-1s as documents step 2: the K-1 lines come from the K-1 tab)
 inc, ded = app._summaries(r)
 snap = wip_mod.snapshot(r)
 out["pages"]["summary_more"] = scenario.normalize(dict(work=snap, income=inc, deductions=ded, downloads=dl))

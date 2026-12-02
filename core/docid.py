@@ -29,7 +29,7 @@ def fps(r: dict) -> dict:
     """The id table saved with the work: the documents of this run + the ids of earlier versions kept from the loaded file."""
     out = dict(r.get("fps_kept") or {})
     for d in r["inv"]["docs"]:
-        if d.get("did"):
+        if d.get("did") and not d.get("manual"):          # a typed document has no file (it is kept in "manual")
             out[d["did"]] = dict(file=d["file"], tfp=d.get("tfp"))
     return out
 

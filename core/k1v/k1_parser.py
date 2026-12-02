@@ -12,7 +12,7 @@ import re
 import statistics
 from dataclasses import dataclass, field, asdict
 
-import pdfplumber
+from ..pdfutil import plumber          # a fillable K-1 is read flattened (core/pdfutil.py)
 
 # ---------------------------------------------------------------- patterns
 AMOUNT_RE = re.compile(r"^\(?-?\$?[\d,]*\d(\.\d*)?\)?\.?$")
@@ -539,7 +539,7 @@ def parse_page(pg, page_no: int) -> K1 | None:
 
 def parse_pdf(path, password=None) -> list[K1]:
     out = []
-    with pdfplumber.open(path, password=password or None) as pdf:
+    with plumber(path, password=password or None) as pdf:
         for i, pg in enumerate(pdf.pages, start=1):
             k = parse_page(pg, i)
             if k is not None:

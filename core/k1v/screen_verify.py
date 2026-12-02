@@ -15,9 +15,13 @@ from __future__ import annotations
 import difflib
 import re
 
-from .verify1040_parser import norm
-from .verify1040_rules import MAP as OLD_MAP
 from .k1_rules import RULES as K1RULES
+
+def norm(s: str) -> str:
+    """A name for matching: lower case, letters / digits / % only, one space between words (from the old return reader,
+    verify1040_parser.py, deleted 2026-12-01 - unchanged)."""
+    return re.sub(r"[^a-z0-9%]+", " ", (s or "").lower()).strip()
+
 
 TOL = 1.0
 CODE_BOXES = {"11", "13", "14", "15", "17", "18", "19", "20"}
@@ -52,6 +56,10 @@ FYI = {   # not typed in UltraTax on purpose
     "20AG": "Gross receipts (§448(c) test) — information only.",
     "22": "More than one activity (at-risk) — information only.",
     "23": "More than one activity (passive) — information only.",
+    # these three came from the return-based check's map (verify1040_rules.py, deleted 2026-12-01), texts unchanged
+    "13AE": "State only — not deductible on the federal 1040. (Basis decrease is on the Partner's Basis Worksheet — not reviewed yet.)",
+    "20N": "Business interest expenses, added back to ordinary income for QBI calculations — not an additional deduction.",
+    "20V": "QBI / unrelated business taxable income — not verified yet.",
 }
 MANUAL = {
     "18A": "Tax-exempt interest is entered in the box 5 statement dialog — not printed on the input screens.",
@@ -274,10 +282,10 @@ def verify_screens(k1s: list, scr: dict) -> dict:
             notes = [f"Total of {l['n']} K-1s with this EIN"] if len(ks) > 1 and l["n"] > 1 else []
             if l.get("s_key") and l["s_key"] != key:
                 notes.append(f"1120-S box {l['s_key']} = UltraTax line {key}")
-            is_fyi = key not in MANUAL and key not in SPECIAL and (key in FYI or (OLD_MAP.get(key, {}).get("kind") == "fyi" and key != "20B"))
+            is_fyi = key not in MANUAL and key not in SPECIAL and key in FYI
             nocode = l["box"] in CODE_BOXES and not l.get("code")
             if is_fyi:
-                it.update(kind="fyi", status="fyi", msg=FYI.get(key) or OLD_MAP[key].get("why", ""))
+                it.update(kind="fyi", status="fyi", msg=FYI[key])
                 fs = find(key)
                 if fs and any(_val(f) for f in fs) and key not in ("4c",):
                     used.update(id(f) for f in fs)

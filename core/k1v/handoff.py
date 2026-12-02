@@ -61,7 +61,7 @@ def build_package(k1s: list, corr: dict, summary: dict, files: list, sig: str = 
                   box_corr: dict | None = None, box_rows: dict | None = None) -> dict:
     """summary = build_summary(k1s) (with the statement amounts); corr = {rid: typed correction} from the K-1 page's totals tab;
     files = the run's K-1 file names (file n holds pages 1000*n ...); fids = their fingerprints (same order);
-    box_corr = {rid: amount} - the lines moved by a box correction typed on K-1 Prep (prep.summary_corr): the corrected
+    box_corr = {rid: amount} - the lines moved by a box correction typed on K-1 Prep (its prep.summary_corr went 2026-12-02 - none now): the corrected
     amount of the line unless the totals tab has its own correction; box_rows = the corrected summary's rows (a line that
     exists only once corrected)."""
     box_corr = box_corr or {}

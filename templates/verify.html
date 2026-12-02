@@ -277,7 +277,7 @@ async function saveWip() {
   try { await saveCL(true); } catch (e) {}
   const j = await (await fetch(`/wip/${TOKEN}/save`, {method: 'POST'})).json();
   if (j.ok) m.textContent = 'Saved ' + j.at + ' — ' + j.file + ' (in ' + j.folder + ')';
-  else m.textContent = j.nofolder ? "No place to save yet — choose a folder on the Summary page (Choose a folder…)." : (j.error || "Couldn't save.");
+  else m.textContent = j.nofolder ? "No place to save yet — use Save as… on the Summary page." : (j.error || "Couldn't save.");
 }
 // the review Excel: into the client folder when the app may write there, else a download
 async function saveReview() {

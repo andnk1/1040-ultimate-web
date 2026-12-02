@@ -17,7 +17,8 @@ from pathlib import Path
 VERSION = 2                     # 2 = work keyed by the documents' fingerprints (core/docid.py), with the id table "fps"
 PATTERN = "1040 Ultimate WIP*.json"
 # run keys that are the preparer's work
-KEYS = ["edits", "added", "schc", "sche", "ut", "marks", "to_ai", "invstate", "comments", "checklist", "carry_added", "formview", "docnotes", "k1"]
+KEYS = ["edits", "added", "schc", "sche", "ut", "marks", "to_ai", "invstate", "comments", "checklist", "carry_added", "formview", "docnotes", "k1",
+        "manual"]                                  # documents typed by hand (core/manual.py, 2026-12-02)
 
 
 def client_name(form: dict, docs: list | None = None) -> str:
@@ -90,8 +91,31 @@ def snapshot(r: dict) -> dict:
     return dict(app="1040 Ultimate", version=VERSION, saved=datetime.now().strftime("%Y-%m-%d %H:%M"),
                 client=r.get("client") or client_name(r["form"], r.get("docs")), cy_year=r.get("cy_year"),
                 form=r["form"], docs=r.get("doc_list") or [{"path": p, "on": True} for p in r.get("docs") or []],
-                cy_path=r.get("cy_path") or "", ut_path=r.get("ut_path") or "",
+                cy_path=r.get("cy_path") or "", ut_path=r.get("ut_path") or "", pyret_id=_pyret_id(r), k1w=k1_work(r),
                 **dict({k: r.get(k) for k in KEYS}, to_ai=to_ai_out(r), fps=fps(r)))
+
+
+def k1_work(r: dict) -> dict | None:
+    """The K-1 section's own work, kept inside the client's one work in progress since 2026-12-01 (brief K-1s as documents,
+    step 5 - Lady, 2026-11-24: "one file"): the K-1 PDFs of its run that are not among the documents (added on the old K-1s
+    page) and its state (K-1 UT's ticks and partner, K-1 Detail's Verified ticks, comments, UT #). The old
+    '1040 Ultimate K-1 WIP …' file next to the WIP is read once (load_k1) and not written any more. None = no K-1 run."""
+    from core.runcheck import k1_run
+    _, run = k1_run(r)
+    if run is None:
+        return None
+    from core.k1tab import state_to_saved                # keyed by the K-1's column id, which never moves (2026-12-02)
+    return dict(files=[p for p, _ in run.get("files") or []], state=state_to_saved(r, run))
+
+
+def _pyret_id(r: dict) -> dict:
+    """The prior-year return's fingerprint and taxpayer (name, last 4) - opening the work later checks the return picked
+    then is the same client's by these, not by the file name (core/runcheck.py same_client; 2026-11-25)."""
+    p = (r.get("form") or {}).get("pyret")
+    if not p or not Path(p).is_file():
+        return {}
+    from core.runcheck import return_id
+    return return_id(p)
 
 
 def save(r: dict) -> str | None:
@@ -129,6 +153,7 @@ def k1_path(wip_path: str | None) -> Path | None:
 
 
 def load_k1(wip_path: str | None) -> dict | None:
+    """The old K-1 work file (before 2026-12-01) - read once when a work in progress that has no K-1 work inside is opened."""
     p = k1_path(wip_path)
     if not p or not p.is_file():
         return None
@@ -140,7 +165,8 @@ def load_k1(wip_path: str | None) -> dict | None:
 
 
 def save_k1(wip_path: str | None, files: list, state) -> str | None:
-    """The K-1 PDFs of the client's K-1 run + the K-1 page's work (statement amounts, ticks, comments, corrections)."""
+    """The K-1 PDFs of the client's K-1 run + the K-1 page's work (statement amounts, ticks, comments, corrections).
+    Not used by the app since 2026-12-01: the K-1 work is saved inside the client's work in progress (k1_work)."""
     p = k1_path(wip_path)
     if not p:
         return None
@@ -155,5 +181,34 @@ def save_k1(wip_path: str | None, files: list, state) -> str | None:
 
 
 def new_path(folder: str, r: dict) -> str:
+    """The work's file in a folder: "1040 Ultimate WIP <year> - <client>.json" (core/runcheck.py wip_year / wip_client).
+    When a file of that name is already there and belongs to another client, the new one gets the date and time added
+    (Lady, 2026-12-01: two different clients never get the same file name)."""
+    p = Path(folder) / f"{label(r)}.json"
+    if p.is_file() and not same_work(p, r):
+        p = p.with_name(f"{p.stem} {datetime.now().strftime('%Y-%m-%d %H%M')}.json")
+    return str(p)
+
+
+def label(r: dict) -> str:
+    """The work's name without ".json": "1040 Ultimate WIP <year> - <client>" - the file's name and the safety copy's."""
     name = re.sub(r'[\\/:*?"<>|]+', " ", r.get("client") or "Client").strip()
-    return str(Path(folder) / f"1040 Ultimate WIP {r.get('cy_year') or ''} - {name}.json".replace("  ", " "))
+    year = r.get("wip_year") or r.get("cy_year") or ""
+    return f"1040 Ultimate WIP {year} - {name}".replace("  ", " ")
+
+
+def same_work(path, r: dict) -> bool:
+    """Whether the work file already at `path` is this client's: the same prior-year return (fingerprint, or the same
+    taxpayer), else at least one document in common (fingerprint). A file that can't be read counts as another client's."""
+    try:
+        saved = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    from core.docid import fps
+    mine, theirs = _pyret_id(r), saved.get("pyret_id") or {}
+    if mine.get("fp") and theirs.get("fp"):
+        if mine["fp"] == theirs["fp"]:
+            return True
+        from core.runcheck import _same_person
+        return bool(_same_person(mine, theirs))
+    return bool(set(fps(r)) & set(saved.get("fps") or {}))

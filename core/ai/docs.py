@@ -121,15 +121,17 @@ def label(num, name: str, kind: str) -> str:
 
 
 def pdf_bytes(path: str, pages: list | None = None) -> bytes:
-    """The PDF to send: the file as it is, or (a page list / a password) a copy in memory with only those pages, no password."""
+    """The PDF to send: the file as it is, or (a page list / a password / a filled-in fillable form) a copy in memory with
+    only those pages, no password, the form fields printed onto the pages (pdfengine.flatten)."""
     from core.pdfutil import open_pdf
     from core import pdfengine
     with pdfengine.open(path) as probe:
-        plain = not probe.needs_pass
+        plain = not probe.needs_pass and not pdfengine.filled_fields(probe)
     if plain and not pages:
         return Path(path).read_bytes()
     doc, _ = open_pdf(path)
     try:
+        pdfengine.flatten(doc)
         if pages:
             keep = [p - 1 for p in pages if 1 <= p <= len(doc)]
             if keep:

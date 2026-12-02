@@ -19,9 +19,8 @@ from __future__ import annotations
 import re
 from collections import OrderedDict
 
-import pdfplumber
 
-from .pdfutil import open_pdf, page_text
+from .pdfutil import open_pdf, page_text, plumber
 
 NUM = re.compile(r"(?<![\d/,])(\(?-?\$?\s?[\d,]*\d\.\d{2}\)?)(?![\d/%])")
 
@@ -924,7 +923,7 @@ def parse_koinly(path, doc_type: str, pw=None) -> dict:
     doc, pw = open_pdf(path, [pw] if pw else None)
     with doc:
         flat = [re.sub(r"\s+", " ", page_text(doc, i)) for i in range(len(doc))]
-    with pdfplumber.open(str(path), password=pw or "") as pdf:
+    with plumber(str(path), password=pw or "") as pdf:
         if "Schedule D" in doc_type:
             i = next((i for i, t in enumerate(flat) if "Capital Gains and Losses" in t), None)
             if i is None:
@@ -990,6 +989,12 @@ def _r_extras(page, words=None) -> dict:
         if toks:
             out["code"] = "".join(sorted({c for w in toks for c in w[4]}, key=lambda c: (c.isalpha(), c)))
     b7 = find("7b", "IRA") or find("IRA/") or find("IRA/SEP/SIMPLE")
+    if not b7:                       # the label printed as "IRA/SEP/" with "SIMPLE" on the next line (pending list 2026-11-21)
+        b7 = next((w for w in words if w[4].upper().startswith("IRA/SEP")), None)
+        nxt = b7 and next((w for w in words if w[4].upper().startswith("SIMPLE") and 3 < w[1] - b7[1] < 14
+                           and abs(w[0] - b7[0]) < 30), None)
+        if nxt:                      # the tick box sits under the whole label: measure from its second line
+            b7 = (b7[0],) + tuple(nxt[1:])
     if b7:
         out["ira"] = any(b7[0] <= w[0] <= b7[0] + 48 and b7[1] + 15 <= w[1] <= b7[1] + 40 and w[4] in ("X", "x", "✓", "✔", "■")
                          for w in words)
@@ -1298,6 +1303,15 @@ def _page_boxes(page, kind, words=None) -> dict:
     return cs[0] if cs else {}
 
 
+def _number_left_of(words, first, box):
+    """The word that is exactly the box number ("1", "2a" or "1.") just left of a label's first word, on the same row - a box
+    number written apart from its name. None when there is none (then the line is not that box's label)."""
+    for w in words:
+        if w[4].rstrip(".").lower() == box.lower() and abs(w[1] - first[1]) < 4 and 0 <= first[0] - w[2] < 25:
+            return w
+    return None
+
+
 def _page_copies(page, kind, words=None) -> list:
     """Every copy printed on the page (Copy B / C / 2 ... stacked or side by side) -> [{box: amount}], one dict per copy."""
     words = page.get_text("words") if words is None else words     # x0, y0, x1, y1, text, block, line, word
@@ -1313,6 +1327,14 @@ def _page_copies(page, kind, words=None) -> list:
             if m:
                 labels.append((box, ws[0][0], ws[0][1]))
                 break
+            # The box number written as separate text, just left of the name on the same row (a 401(k) plan's 1099-R,
+            # pending list 2026-11-21): the name alone starts the line, the number is a word of its own. The label then
+            # starts at the number, as when they are one line.
+            if re.match(r"\s*" + pat, txt, re.I):
+                num = _number_left_of(words, ws[0], box)
+                if num:
+                    labels.append((box, num[0], num[1]))
+                    break
     if not labels:
         return []
     first = BOXES[kind][0][0]

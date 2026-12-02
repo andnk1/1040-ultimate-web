@@ -12,9 +12,8 @@ from __future__ import annotations
 import re
 from collections import OrderedDict
 
-import pdfplumber
 
-from .pdfutil import open_pdf, page_text
+from .pdfutil import open_pdf, page_text, plumber
 
 # ---------------------------------------------------------------- database
 # page: every text must be on the page.  lines: IRS line numbers to read (right-hand amount).
@@ -225,7 +224,7 @@ def read_carryovers(path, extra_passwords=None) -> dict:
     doc, pw = open_pdf(path, extra_passwords)
     with doc:
         flat = [re.sub(r"\s+", " ", page_text(doc, i)) for i in range(len(doc))]
-    with pdfplumber.open(str(path), password=pw or "") as pdf:
+    with plumber(str(path), password=pw or "") as pdf:
         summary = read_carryover_summary(pdf, flat)
         rules = read_rule_carryovers(pdf, flat)
     return dict(summary=summary, from_forms=rules, checks=read_carry_checks(flat))

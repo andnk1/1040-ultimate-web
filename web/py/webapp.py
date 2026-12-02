@@ -3,7 +3,7 @@
 The pages after Run check are answered by web/py/routes.py (the address table) and web/py/pages/ (one file per page).
 
 Called from web/worker.js:
-    run_check(pyret, docs, step, clientsum, stuck, wip, writable)  -> the run's token (Run check: core/runcheck.run),
+    run_check(pyret, docs, step, clientsum, stuck, wip, writable, savein)  -> the run's token (Run check: core/runcheck.run),
                                                     then the work in progress saved into the client folder
     add_documents(token, docs, step, stuck, writable)   -> Add more documents…: the run read again with the new documents,
                                                     the preparer's work put back -> the new run's token
@@ -31,11 +31,14 @@ def _quiet(msg):
 
 
 def run_check(pyret: str, docs: list, step=_quiet, clientsum: str = "", stuck: list | None = None, wip: str = "",
-              writable: list | None = None) -> str:
+              writable: list | None = None, savein: str = "", client_folder: str = "") -> str:
     """pyret = the prior-year return, clientsum = the client summary (PDF / Word), wip = the work in progress to continue
     - '' = not picked; docs = the documents to read; stuck = documents the PDF reader got stuck on (left out).
     All are paths on the in-memory drive. writable = the places Chrome lets the app write: a folder ("/client/docs/X/",
-    ending in /) or one file (a work in progress picked with Browse…) - the work in progress is saved only there."""
+    ending in /) or one file (a work in progress picked with Browse…) - the work in progress is saved only there.
+    savein = the first page's "Save my work in" folder (one of the writable folders; '' = none picked) - the work in progress
+    is saved in it (2026-11-26). client_folder = the name of the client folder added with Add a folder… ('' = none): the
+    client's name in the work's file name (core/runcheck.py wip_client, 2026-12-01)."""
     places = list(writable or [])
 
     def can_write(path: str) -> bool:
@@ -43,7 +46,8 @@ def run_check(pyret: str, docs: list, step=_quiet, clientsum: str = "", stuck: l
     form = dict(pyret=pyret or "", karbon="", clientsum=clientsum or "", utscreens="", wip=wip or "")
     readcache.clear()                                # a new Run check reads every file (Add more documents… reads only new ones)
     r = runcheck.run(form, [str(p) for p in docs], work_dir=WORK / "accounts", step=step, stuck_docs=list(stuck or []),
-                     can_write=can_write)
+                     can_write=can_write, save_in=(savein or "").rstrip("/"),
+                     client_folder=client_folder)
     r["places"] = places                             # where Chrome lets the app write (Verify return's review Excel)
     RUNS[r["token"]] = r
     step("saving the work in progress")
@@ -72,15 +76,12 @@ def add_documents(token: str, docs: list, step=_quiet, stuck: list | None = None
     folder.mkdir(parents=True, exist_ok=True)
     wip = folder / "1040 Ultimate WIP - adding documents.json"
     wip.write_text(json.dumps(wip_mod.snapshot(old), default=str), encoding="utf-8")
-    _, k1run = runcheck.k1_run(old)
-    if k1run is not None:                               # the K-1 section's own work goes along (its file sits next to the work)
-        wip_mod.save_k1(str(wip), [p for p, _ in k1run.get("files") or []], k1run.get("state"))
     form = dict(old["form"], wip=str(wip))
     new = runcheck.run(form, [str(p) for p in docs], work_dir=WORK / "accounts", step=step, stuck_docs=list(stuck or []),
                        can_write=lambda path: False)   # (the temporary copy is never the place to save)
     for d, ticked in runcheck.default_to_ai(new).items():   # a new document gets its AI tick as on a first run
         new["to_ai"].setdefault(d, ticked)
-    for k in ("wip_path", "wip_bak_done", "wip_saved", "wip_error", "wip_loaded", "places"):   # the same work-in-progress file as before
+    for k in ("wip_path", "wip_bak_done", "wip_saved", "wip_error", "wip_loaded", "places", "client", "wip_year"):   # the same work-in-progress file as before
         new[k] = old.get(k)
     RUNS.pop(token, None)
     RUNS[new["token"]] = new
