@@ -929,23 +929,28 @@ section titles — written for the desktop app: its rules stay, its desktop deta
     suite: 145 passed (the archive check re-run after leaving out K-1 Detail's ticks the scenario sent with the old Add, state 'items' - both sample clients = python-final), the 3 known failures; in 1040_Complete's Documents rows one new line: the IBM 401(k) 1099-R is now read (key: not read) - the 2026-12-01 box-number fix working on that file. **Key updated (Lady: "Yes, update it")**: Program read = read, its boxes (1 = 35,000, 5 = 35,000, code G, 2a blank) and its Summary row now Pension and annuities 0 ("Checked" left blank for Lady); 1040_Complete's only differences left are the two files taken out of that folder. Tried in the browser (a Sample W-2 + K-1): the + on the K-1 1065 band → a typed column beside the
     read K-1, Part II + Add a line; box 5 = 120 → "K-1 Demo Partners LP 120" on the Income Summary, "2 K-1s" in the K-1
     section; K-1 UT and K-1 Detail list it as #2 "Typed by hand (no file)"; no page errors.
-- **2026-12-02 — the site folder for Cloudflare Pages (phase 4 prep)** (Lady: "Add the build script and test it locally - do
+- **2026-12-02 — the site folder for Cloudflare (phase 4 prep)** (Lady: "Add the build script and test it locally - do
   this"):
+  - **Cloudflare Workers, not Pages** (Lady, 2026-12-02): Cloudflare now builds new things on Workers (static files are
+    served free there); Pages still works but gets no new features. No Worker program - Cloudflare only hands out files.
   - `python tools\build_site.py` writes `dist\` = every file the browser asks for, in place: the page and its workers (from
     `web\`, not the `.py` tools, not `web\py`), `vendor\` (downloaded by `get_vendor.py` when missing - it isn't in GitHub),
     `static\`, `app.zip` (made by `serve.py`'s own `bundle()`: one copy of the zip rules), `404.html` (`serve.py`'s NOT_YET page)
     and `_headers` (Cloudflare's caching: vendor kept a week, everything else never cached - the same as `serve.py`).
+  - `wrangler.jsonc` (repo root) = Cloudflare's settings: name `1040-ultimate`, hand out `./dist`, `404.html` for a missing
+    address. Cloudflare serves a page without ".html" (`/k1tab.html` → `/k1tab`, the #part kept), so `_headers` lists both.
   - Why: a web host only hands out files that exist; `serve.py` builds `/static/` and `app.zip` while it runs.
   - Safety: the build stops (and nothing is published) if a client-document type, `local_settings.json`, `.env`, a key or a
     file over Cloudflare's 25 MiB limit turns up in `dist\` or in `app.zip`. `dist/` added to `.gitignore` (Cloudflare makes its
     own on every push).
-  - Cloudflare settings (when Lady sets it up): framework preset None, build command `python tools/build_site.py`, output
-    directory `dist`, branch `main`; then Cloudflare Access (the firm's login) in front of the `.pages.dev` address and its
-    previews.
+  - Cloudflare settings (when Lady sets it up): Workers & Pages → Create → Import a repository, build command
+    `python tools/build_site.py`, deploy command `npx wrangler deploy` (the default), branch `main`; then Cloudflare Access (the
+    firm's login) in front of the `.workers.dev` address and its preview addresses.
   - Checked (cloud workspace): 40 files, 40 MB; every address byte-identical to `serve.py` (39 files incl. `app.zip`, and the
-    404 page); the app starts in Chrome from `dist\` (Python, libraries, MuPDF.js, the program) with no page errors - only
-    `favicon.ico` missing, as on `serve.py`. Not checked: the download path (`web\vendor` missing) - the cloud workspace can't
-    reach cdn.jsdelivr.net; the first Cloudflare build is its test.
+    404 page); `wrangler deploy --dry-run` reads `dist\`; on Cloudflare's own local server (`wrangler dev`, 4.170) the app
+    starts in Chrome (Python, libraries, MuPDF.js, the program) with no page errors - only `favicon.ico` missing, as on
+    `serve.py` - and the caching labels are right. Not checked: the download path (`web\vendor` missing) - the cloud workspace
+    can't reach cdn.jsdelivr.net; the first Cloudflare build is its test.
 - **Phase 1 built (2026-11-16, in the old folder):**
   - `core\pdfengine.py` is the one PDF door: nothing else in `core\` imports PyMuPDF (`pdfutil.py`, `utscreens.py`,
     `ai\docs.py`, `k1v\ut_entry.py` go through it). Its header lists what the browser stand-in (MuPDF.js) must cover.

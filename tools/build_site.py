@@ -1,6 +1,7 @@
-"""build_site.py - makes the folder that goes on the web (Cloudflare Pages): dist\\
+"""build_site.py - makes the folder that goes on the web (Cloudflare Workers, static files): dist\\
 
-    python tools\\build_site.py          -> dist\\   (Cloudflare runs the same command after every push to GitHub)
+    python tools\\build_site.py          -> dist\\   (Cloudflare runs the same command after every push to GitHub, then
+                                         npx wrangler deploy - wrangler.jsonc tells it to hand out dist\\)
 
 Why this step exists: on this computer, web\\serve.py puts the site together while it runs - it maps /static/ to the
 static\\ folder and zips the program (app.zip) at each request. A web host does none of that: it only hands out files that
@@ -33,7 +34,7 @@ import get_vendor   # noqa: E402  (web\get_vendor.py: downloads web\vendor)
 
 # web\ files that are tools for this computer, not part of the site
 NOT_ON_THE_SITE = {"serve.py", "get_vendor.py"}
-# Cloudflare Pages refuses a single file above 25 MiB (the biggest today, MuPDF's .wasm, is about 10 MB)
+# Cloudflare refuses a single file above 25 MiB (the biggest today, MuPDF's .wasm, is about 10 MB)
 MAX_FILE = 25 * 1024 * 1024
 # never on the web: client documents (the .gitignore list), office settings, keys
 FORBIDDEN_SUFFIX = {".pdf", ".xlsx", ".xls", ".xlsm", ".csv", ".docx", ".doc", ".msg", ".eml", ".png", ".jpg", ".jpeg",
@@ -81,6 +82,8 @@ def write_caching_rules() -> None:
     browser keeps them a week (fast starts); every other file is fetched fresh, so a push shows at the next Ctrl+F5.
     Each address is listed by itself: two rules matching one file would have their values joined."""
     fresh = sorted("/" + p.name for p in DIST.iterdir() if p.is_file() and p.name != "_headers")
+    # Cloudflare serves a page without its ".html" (/k1tab.html is sent on to /k1tab): the rule covers that address too
+    fresh += sorted(a[:-len(".html")] for a in fresh if a.endswith(".html") and a not in ("/index.html", "/404.html"))
     lines = ["/vendor/*", "  Cache-Control: public, max-age=604800", "", "/static/*", "  Cache-Control: no-store", "",
              "/", "  Cache-Control: no-store", ""]
     for address in fresh:

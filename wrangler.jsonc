@@ -1,0 +1,15 @@
+// wrangler.jsonc - Cloudflare's settings for this app (Cloudflare Workers, static files only).
+// Cloudflare runs  python tools/build_site.py  (makes dist/), then  npx wrangler deploy  , which reads this file.
+// There is no Worker program here: Cloudflare only hands out the files in dist/ - all the reading happens in the tab.
+{
+  "name": "1040-ultimate",
+  // the date of Cloudflare's rules this app was set up with (Cloudflare keeps behaving as on this date)
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    // an address with no file shows dist/404.html ("isn't in the browser version yet"), as serve.py does
+    "not_found_handling": "404-page"
+    // (Cloudflare serves a page without its ".html": /k1tab.html is sent on to /k1tab, /index.html to / - the #part of the
+    //  address goes along; tools/build_site.py writes the caching rule for both spellings)
+  }
+}
