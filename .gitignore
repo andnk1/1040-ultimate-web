@@ -51,6 +51,8 @@ checklist_master.json
 # ---- downloaded libraries (web/get_vendor.py fetches them; about 40 MB)
 web/vendor/
 node_modules/
+# the site folder tools/build_site.py writes (Cloudflare builds its own on every push)
+dist/
 
 # ---- reports of the check tools (they list file names of real PDFs)
 tools/web_check/compare_report.txt
